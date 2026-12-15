@@ -11,12 +11,12 @@
 - Treat the Windows workspace as the only source of truth: edit and test locally, commit and push locally, then update the AutoDL checkout only with a fast-forward pull.
 - Before any server-side Git pull, run `source /etc/network_turbo`; the standard sync command is `source /etc/network_turbo; git pull --ff-only`.
 - Do not edit source files or start experiments on the server unless the user explicitly authorizes that specific run.
-- The user must personally execute every operation that uses, initializes, reserves, inspects, or otherwise involves a GPU. This includes training, evaluation, inference, model forward/backward passes, CUDA diagnostics, and GPU process or status commands. The assistant must never launch these operations; it may only prepare the implementation and provide the exact command for the user to run. An authorization to implement or run an experiment does not override this execution boundary unless the user explicitly updates this rule in `AGENTS.md`.
+- By default, the user performs all GPU operations. When the user explicitly instructs the assistant to run a specific experiment, the assistant may perform the GPU operations needed for that single run, including training, evaluation, inference, model forward/backward passes, CUDA diagnostics, and GPU process or status checks within the authorized scope. Authorization expires when the run completes, fails, or is stopped. Each subsequent run requires a new explicit instruction from the user.
 - The assistant may execute operations that are guaranteed not to use a GPU, including CPU-only file inspection, source editing, syntax checks, Git operations, log reading, result extraction, and offline statistics over existing artifacts.
 - Add every completed experiment to both records: keep the full exact record in `EXPERIMENT_RESULTS.md` and the concise conclusion in `result.md`.
 - Add, remove, or reschedule planned experiments in `plan.md`.
 
 ## Single-task exception: 2026-10-22 paper evidence handoff
 
-- The user explicitly authorizes the assistant to load the final-LR V1 seed44 epoch5 model and export the six fixed PathVQA Test case maps for `server_handoff_20261022.md`. This exception covers only the required case prefill/inference and ends when this handoff is completed. No training, checkpoint updates, new seeds, or full-dataset inference are authorized. The usual user-only GPU rule remains in force for all other tasks.
-- Completed on 2026-10-22: six case prefills and 18 maps exported; the exception has expired. All subsequent GPU operations revert to user-only execution.
+- The user explicitly authorizes the assistant to load the final-LR V1 seed44 epoch5 model and export the six fixed PathVQA Test case maps for `server_handoff_20261022.md`. This exception covers only the required case prefill/inference and ends when this handoff is completed. No training, checkpoint updates, new seeds, or full-dataset inference are authorized. The general GPU rule above applies to all other tasks.
+- Completed on 2026-10-22: six case prefills and 18 maps exported; the exception has expired. Subsequent GPU operations follow the general GPU rule above.

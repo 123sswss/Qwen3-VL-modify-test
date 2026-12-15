@@ -3444,3 +3444,135 @@ PathVQA，model seed45/46、data seed42，五轮固定epoch5完整Validation，�
 ```
 
 Image-only三个seed点估计均低于完整模型，seed45/46的Overall配对区间均在零下；完整条件配置平均高约1.88pp。C-qmap总体均值低约0.14pp，三个seed Overall差值区间均跨零；其where三个seed均高于完整模型，保留整体与题型的不同表现。参数容量差异保留，区间针对固定训练模型的图像抽样。未产生新的GPU结果或新逐题统计，不将用户回传标记为本机产物身份复核。
+
+## 2026-12-15 实验七完成，PathVQA 取消推理短答指令
+
+实验名 `qdpt7_no_instruction_seed44_epoch5_20261215`。用户在 AutoDL 执行一次完整 Validation，助手仅核查文件并在 Windows 用 CPU 配对。正式 V1，1,864,963 个可训练参数，模型 seed44、训练数据 seed42，读写投影 LR 3e-4，梯度累积归一化修正版，固定五轮的 epoch5。基线复用投稿存档，唯一评估改动为 `--no-instruction`，去掉语言模型问题末尾的换行和 “Answer with only a short answer.”。条件分支始终单独读取原始问题。两次均用 visual-selection-prefix、/root/autodl-tmp/model、/root/autodl-tmp/dataset/pathVQA、temperature 0、max_new_tokens 32、raw 全文、完整验证集。未重训，未评估 Test。
+
+服务器项目根目录 `/root/autodl-tmp/Qwen3-VL-modify-test`。原训练目录 `pathvqa/outputs/visual_selection_prefix/pathvqa_v1_read_write_lr3e4_norm_fixed_5ep_seed44_20261014_092451_34346`，权重 `checkpoints/epoch_5`，基线 `eval_validation/epoch_5`。本次服务器输出和本机结果目录均为项目下 `pathvqa/outputs/qdpt7_no_instruction_seed44_epoch5_20261215/`。本机含原始 summary、comparisons、details、predictions，reference/ 下为基线预测，配对和诊断见 paired_results.json、template_diagnostics.json、changed_answers.csv。基线 summary、comparisons、train_report、predictions 的 SHA256 与投稿包 source_manifest.json 一致。新 summary SHA256 为 37bb82ecfd58b21231d0331465061af6c1fc26cb4c5c002a08e094f76731492b。
+
+6,259 题，832 图像簇。逐题核验 ID、图像、问题、参考、题型和规范化判分，新增预测全部成功。差值为去指令减原版，单位为百分点。复用 diagnostics/collect_paper_final_evidence.py 的 paired，按图像簇配对重采样 10,000 次，NumPy PCG64 seed42，百分位 95% 区间。固定 checkpoint 下的图片抽样区间，子组为探索性分析，未校正多重比较。
+
+| 分组 | 题数 | 原始 % | 去指令 % | 差值 pp | 改对 / 改错 | 配对 95% CI |
+|---|---:|---:|---:|---:|---:|---|
+| Overall | 6259 | 58.8752 | 60.5688 | +1.6936 | 231 / 125 | [1.1266, 2.2530] |
+| Yes/No | 3125 | 90.6240 | 91.6160 | +0.9920 | 70 / 39 | [0.3538, 1.6351] |
+| Free-form | 3134 | 27.2176 | 29.6107 | +2.3931 | 161 / 86 | [1.4628, 3.3217] |
+| what | 2548 | 22.6060 | 23.2732 | +0.6672 | 88 / 71 | [-0.1970, 1.5528] |
+| where | 409 | 64.3032 | 77.0171 | +12.7139 | 65 / 13 | [8.8014, 16.8293] |
+| how | 129 | 7.7519 | 13.1783 | +5.4264 | 8 / 1 | [0.8000, 10.4839] |
+| other | 14 | 14.2857 | 7.1429 | -7.1429 | 0 / 1 | [-23.0769, 0.0000] |
+| when | 13 | 7.6923 | 7.6923 | 0 | 0 / 0 | [0, 0] |
+| why | 21 | 4.7619 | 4.7619 | 0 | 0 / 0 | [0, 0] |
+
+Overall 正确 3685→3791，净增 106，共同正确 3560，共同错误 2343。原始和归一化预测各变化 1151 题，795 题两次均错且预测有变化。开放题题型宏平均 20.2335→22.1776。去指令独立 Overall 图像簇 95% CI [59.1018, 61.9899]，官方 2000 次 seed42。原始回答空白分词均长 1.3299→1.3938，超过 5 词 88→120 题，空答和多行均为 0。231 道改对题中 164 道词数相同、44 道变短、23 道变长。生成 token 总量 18687→18864，TTFT 均值 52.621→57.409 ms，请求均值 109.199→110.162 ms，跨运行计时仅供参考。
+
+沿用既有 where 模板划分。where is this? 共 232 题，141→188 正确，净增 47，+20.2586pp [14.6552, 25.8621]，其中参考为 oral 的题净增 27。其余 177 道 where 净增 5，+2.8249pp [-2.8249, 8.4746]。剔除该模板后全体剩余 6027 题仍净增 59，+0.9789pp [0.4475, 1.5005]。固定 V1 seed44 对评估模板敏感，收益集中于部分高频问句。该结果不推断空间定位能力、其他种子、其他模型或 Test 表现。保留原稿成绩和原评估设置。
+
+## 2026-12-15 实验七对照 LoRA-r8，qdpt7_lora_r8_no_instruction_seed44_20261215
+
+PathVQA Validation，seed44 固定 epoch3，仅移除短答指令。Overall 59.3386% → 61.5434%（3714 → 3852/6259），+2.2048pp [1.5846, 2.8369]。同为无短答指令时 QDPT 减 LoRA-r8 为 -0.9746pp [-1.8612, -0.1412]，两者涨幅之差为 -0.5113pp [-1.3118, 0.2990]。固定模型的图像簇配对 95% 区间。
+
+用户授权四组串行单次推理，AutoDL 正常退出（0）。复用原训练与基线。后端 lora，Qwen3-VL-4B-Instruct，模型 /root/autodl-tmp/model，数据 /root/autodl-tmp/dataset/pathVQA。对照在语言输入移除换行和 “Answer with only a short answer.”，temperature 0、上限 32 token、raw 全文评分、官方完整验证集保持一致。
+
+权重 `/root/autodl-tmp/Qwen3-VL-modify-test/pathvqa/outputs/lora/pathvqa_lora_full_model_attention_r8_seed44_20260830/checkpoints/epoch_3`，原评估 `/root/autodl-tmp/Qwen3-VL-modify-test/pathvqa/outputs/lora/pathvqa_lora_full_model_attention_r8_seed44_20260830/eval_validation/epoch_3`。本次输出 `/root/autodl-tmp/Qwen3-VL-modify-test/pathvqa/outputs/qdpt7_baselines_no_instruction_seed44_20261215/lora_r8`，Windows 项目相对目录 `pathvqa/outputs/qdpt7_baselines_no_instruction_seed44_20261215/lora_r8/`，含 reference/、原评分、新预测、paired_results.json 和 changed_answers.csv。新 summary SHA256 为 1dda5673f4ae34be46d781a65503133e83c8a1567fa9f2a3bc6a95cb0eab9844。
+
+逐题检查 ID、图像、问题、参考、题型、解码状态、规范化及正确性，全量 6259 题/832 图。原版与去指令同时对齐 QDPT 实验七两组结果。共同按图像簇有放回重采样 10000 次，NumPy PCG64 seed42，按题目计权，百分位 95% CI。涨幅为去指令减原版，涨幅差为 QDPT 涨幅减本方法涨幅。子组与跨方法比较为探索性，未校正多重比较。
+
+| 分组 | 题数 | 原版 % | 去指令 % | 差值 pp | 改对 / 改错 | 配对 95% CI |
+|---|---:|---:|---:|---:|---:|---|
+| overall | 6259 | 59.3386 | 61.5434 | +2.2048 | 241 / 103 | [1.5846, 2.8369] |
+| yes_no | 3125 | 92.1920 | 92.6400 | +0.4480 | 57 / 43 | [-0.1638, 1.0910] |
+| free_form | 3134 | 26.5795 | 30.5361 | +3.9566 | 184 / 60 | [2.8976, 5.0066] |
+| how | 129 | 12.4031 | 13.9535 | +1.5504 | 3 / 1 | [-1.6260, 5.4688] |
+| other | 14 | 21.4286 | 7.1429 | -14.2857 | 0 / 2 | [-46.1538, 0.0000] |
+| what | 2548 | 19.7802 | 24.1366 | +4.3564 | 158 / 47 | [3.1876, 5.5578] |
+| when | 13 | 7.6923 | 7.6923 | 0.0000 | 0 / 0 | [0.0000, 0.0000] |
+| where | 409 | 75.3056 | 78.4841 | +3.1785 | 23 / 10 | [0.4890, 5.8824] |
+| why | 21 | 4.7619 | 4.7619 | 0.0000 | 0 / 0 | [0.0000, 0.0000] |
+| where_is_this | 232 | 77.1552 | 78.8793 | +1.7241 | 11 / 7 | [-1.7241, 5.1724] |
+| other_where | 177 | 72.8814 | 77.9661 | +5.0847 | 12 / 3 | [1.1236, 9.6045] |
+| excluding_template | 6027 | 58.6527 | 60.8761 | +2.2233 | 230 / 96 | [1.5985, 2.8626] |
+
+规范化预测改变 1326 题。平均回答词数 1.3489 → 1.3855。新结果开放题题型宏平均 22.6952%，官方单模型 95% CI [60.0409, 62.9816]。原始模板的 QDPT 差距 -0.4633pp [-1.3283, 0.3867]。无提示时 QDPT 独占正确 258 题，LoRA-r8 独占正确 319 题。where_is_this 为指定模板，other_where 为剩余 where，excluding_template 为剔除该模板的全部问题。
+
+## 2026-12-15 实验七对照 CoCoOp，qdpt7_cocoop_no_instruction_seed44_20261215
+
+PathVQA Validation，seed44 固定 epoch3，仅移除短答指令。Overall 57.4053% → 59.6261%（3593 → 3732/6259），+2.2208pp [1.6239, 2.8335]。同为无短答指令时 QDPT 减 CoCoOp 为 +0.9426pp [0.1457, 1.7039]，两者涨幅之差为 -0.5272pp [-1.2612, 0.2298]。固定模型的图像簇配对 95% 区间。
+
+用户授权四组串行单次推理，AutoDL 正常退出（0）。复用原训练与基线。后端 cocoop-style，Qwen3-VL-4B-Instruct，模型 /root/autodl-tmp/model，数据 /root/autodl-tmp/dataset/pathVQA。对照在语言输入移除换行和 “Answer with only a short answer.”，temperature 0、上限 32 token、raw 全文评分、官方完整验证集保持一致。
+
+权重 `/root/autodl-tmp/Qwen3-VL-modify-test/pathvqa/outputs/cocoop/pathvqa_cocoop_style_p20_h160_seed44_20260909/checkpoints/epoch_3`，原评估 `/root/autodl-tmp/Qwen3-VL-modify-test/pathvqa/outputs/cocoop/pathvqa_cocoop_style_p20_h160_seed44_20260909/eval_validation/epoch_3`。本次输出 `/root/autodl-tmp/Qwen3-VL-modify-test/pathvqa/outputs/qdpt7_baselines_no_instruction_seed44_20261215/cocoop`，Windows 项目相对目录 `pathvqa/outputs/qdpt7_baselines_no_instruction_seed44_20261215/cocoop/`，含 reference/、原评分、新预测、paired_results.json 和 changed_answers.csv。新 summary SHA256 为 5dca1fefed9c44dd8ad3681d06ae274a2a3fdab35371cef7eb56be21e523e02e。
+
+逐题检查 ID、图像、问题、参考、题型、解码状态、规范化及正确性，全量 6259 题/832 图。原版与去指令同时对齐 QDPT 实验七两组结果。共同按图像簇有放回重采样 10000 次，NumPy PCG64 seed42，按题目计权，百分位 95% CI。涨幅为去指令减原版，涨幅差为 QDPT 涨幅减本方法涨幅。子组与跨方法比较为探索性，未校正多重比较。
+
+| 分组 | 题数 | 原版 % | 去指令 % | 差值 pp | 改对 / 改错 | 配对 95% CI |
+|---|---:|---:|---:|---:|---:|---|
+| overall | 6259 | 57.4053 | 59.6261 | +2.2208 | 241 / 102 | [1.6239, 2.8335] |
+| yes_no | 3125 | 89.8560 | 91.0400 | +1.1840 | 74 / 37 | [0.5390, 1.8484] |
+| free_form | 3134 | 25.0479 | 28.3025 | +3.2546 | 167 / 65 | [2.2257, 4.3396] |
+| how | 129 | 9.3023 | 9.3023 | 0.0000 | 2 / 2 | [-3.1746, 3.0534] |
+| other | 14 | 14.2857 | 7.1429 | -7.1429 | 0 / 1 | [-23.0769, 0.0000] |
+| what | 2548 | 20.9576 | 22.2920 | +1.3344 | 81 / 47 | [0.4346, 2.2380] |
+| when | 13 | 0.0000 | 0.0000 | 0.0000 | 0 / 0 | [0.0000, 0.0000] |
+| where | 409 | 57.7017 | 74.5721 | +16.8704 | 84 / 15 | [12.4694, 21.4634] |
+| why | 21 | 4.7619 | 4.7619 | 0.0000 | 0 / 0 | [0.0000, 0.0000] |
+| where_is_this | 232 | 57.7586 | 78.8793 | +21.1207 | 54 / 5 | [15.0862, 27.1552] |
+| other_where | 177 | 57.6271 | 68.9266 | +11.2994 | 30 / 10 | [4.5198, 18.1818] |
+| excluding_template | 6027 | 57.3917 | 58.8850 | +1.4933 | 187 / 97 | [0.9385, 2.0528] |
+
+规范化预测改变 1175 题。平均回答词数 1.2908 → 1.4042。新结果开放题题型宏平均 19.6785%，官方单模型 95% CI [58.1132, 61.0748]。原始模板的 QDPT 差距 +1.4699pp [0.6132, 2.2850]。无提示时 QDPT 独占正确 299 题，CoCoOp 独占正确 240 题。where_is_this 为指定模板，other_where 为剩余 where，excluding_template 为剔除该模板的全部问题。
+
+## 2026-12-15 实验七对照 LoRA-r2，qdpt7_lora_r2_no_instruction_seed44_20261215
+
+PathVQA Validation，seed44 固定 epoch5，仅移除短答指令。Overall 57.1018% → 61.1120%（3574 → 3825/6259），+4.0102pp [3.2529, 4.7898]。同为无短答指令时 QDPT 减 LoRA-r2 为 -0.5432pp [-1.4180, 0.3167]，两者涨幅之差为 -2.3167pp [-3.2485, -1.4174]。固定模型的图像簇配对 95% 区间。
+
+用户授权四组串行单次推理，AutoDL 正常退出（0）。复用原训练与基线。后端 lora，Qwen3-VL-4B-Instruct，模型 /root/autodl-tmp/model，数据 /root/autodl-tmp/dataset/pathVQA。对照在语言输入移除换行和 “Answer with only a short answer.”，temperature 0、上限 32 token、raw 全文评分、官方完整验证集保持一致。
+
+权重 `/root/autodl-tmp/Qwen3-VL-modify-test/pathvqa/outputs/lora/pathvqa_lora_full_model_attention_r2_norm_fixed_5ep_b1a32_seed44_20261001_1/checkpoints/epoch_5`，原评估 `/root/autodl-tmp/Qwen3-VL-modify-test/pathvqa/outputs/lora/pathvqa_lora_full_model_attention_r2_norm_fixed_5ep_b1a32_seed44_20261001_1/eval_validation/epoch_5`。本次输出 `/root/autodl-tmp/Qwen3-VL-modify-test/pathvqa/outputs/qdpt7_baselines_no_instruction_seed44_20261215/lora_r2`，Windows 项目相对目录 `pathvqa/outputs/qdpt7_baselines_no_instruction_seed44_20261215/lora_r2/`，含 reference/、原评分、新预测、paired_results.json 和 changed_answers.csv。新 summary SHA256 为 50493f082195779fb4ee8ce646cdbfde9e37f500c5c37124d68fa049cb1f899b。
+
+逐题检查 ID、图像、问题、参考、题型、解码状态、规范化及正确性，全量 6259 题/832 图。原版与去指令同时对齐 QDPT 实验七两组结果。共同按图像簇有放回重采样 10000 次，NumPy PCG64 seed42，按题目计权，百分位 95% CI。涨幅为去指令减原版，涨幅差为 QDPT 涨幅减本方法涨幅。子组与跨方法比较为探索性，未校正多重比较。
+
+| 分组 | 题数 | 原版 % | 去指令 % | 差值 pp | 改对 / 改错 | 配对 95% CI |
+|---|---:|---:|---:|---:|---:|---|
+| overall | 6259 | 57.1018 | 61.1120 | +4.0102 | 429 / 178 | [3.2529, 4.7898] |
+| yes_no | 3125 | 88.8000 | 91.6160 | +2.8160 | 146 / 58 | [1.9231, 3.7049] |
+| free_form | 3134 | 25.4946 | 30.6956 | +5.2010 | 283 / 120 | [3.9644, 6.4815] |
+| how | 129 | 8.5271 | 13.1783 | +4.6512 | 7 / 1 | [0.0000, 10.6870] |
+| other | 14 | 14.2857 | 7.1429 | -7.1429 | 0 / 1 | [-23.0769, 0.0000] |
+| what | 2548 | 19.9765 | 24.4898 | +4.5133 | 227 / 112 | [3.1349, 5.8918] |
+| when | 13 | 0.0000 | 7.6923 | +7.6923 | 1 / 0 | [0.0000, 25.0000] |
+| where | 409 | 67.4817 | 77.7506 | +10.2689 | 48 / 6 | [6.8627, 13.6919] |
+| why | 21 | 4.7619 | 4.7619 | 0.0000 | 0 / 0 | [0.0000, 0.0000] |
+| where_is_this | 232 | 70.2586 | 79.7414 | +9.4828 | 26 / 4 | [5.1724, 14.2241] |
+| other_where | 177 | 63.8418 | 75.1412 | +11.2994 | 22 / 2 | [6.2147, 16.4773] |
+| excluding_template | 6027 | 56.5953 | 60.3949 | +3.7996 | 403 / 174 | [3.0392, 4.5864] |
+
+规范化预测改变 1759 题。平均回答词数 1.2646 → 1.3799。新结果开放题题型宏平均 22.5026%，官方单模型 95% CI [59.5516, 62.5710]。原始模板的 QDPT 差距 +1.7734pp [0.8717, 2.6743]。无提示时 QDPT 独占正确 283 题，LoRA-r2 独占正确 317 题。where_is_this 为指定模板，other_where 为剩余 where，excluding_template 为剔除该模板的全部问题。
+
+## 2026-12-15 实验七对照 Static P20，qdpt7_static_p20_no_instruction_seed44_20261215
+
+PathVQA Validation，seed44 固定 epoch3，仅移除短答指令。Overall 54.8650% → 59.0829%（3434 → 3698/6259），+4.2179pp [3.4084, 4.9825]。同为无短答指令时 QDPT 减 Static P20 为 +1.4859pp [0.6520, 2.3070]，两者涨幅之差为 -2.5244pp [-3.4605, -1.5700]。固定模型的图像簇配对 95% 区间。
+
+用户授权四组串行单次推理，AutoDL 正常退出（0）。复用原训练与基线。后端 prompt-tuning，Qwen3-VL-4B-Instruct，模型 /root/autodl-tmp/model，数据 /root/autodl-tmp/dataset/pathVQA。对照在语言输入移除换行和 “Answer with only a short answer.”，temperature 0、上限 32 token、raw 全文评分、官方完整验证集保持一致。
+
+权重 `/root/autodl-tmp/Qwen3-VL-modify-test/pathvqa/outputs/prompt_tuning/pathvqa_prompt_tuning_len20_seed44_20260827/checkpoints/epoch_3`，原评估 `/root/autodl-tmp/Qwen3-VL-modify-test/pathvqa/outputs/prompt_tuning/pathvqa_prompt_tuning_len20_seed44_20260827/eval_validation/epoch_3`。本次输出 `/root/autodl-tmp/Qwen3-VL-modify-test/pathvqa/outputs/qdpt7_baselines_no_instruction_seed44_20261215/static_p20`，Windows 项目相对目录 `pathvqa/outputs/qdpt7_baselines_no_instruction_seed44_20261215/static_p20/`，含 reference/、原评分、新预测、paired_results.json 和 changed_answers.csv。新 summary SHA256 为 1973052286849b4c83ceb956213f7b6588faa29c28f09af593c5a5a8460511eb。
+
+逐题检查 ID、图像、问题、参考、题型、解码状态、规范化及正确性，全量 6259 题/832 图。原版与去指令同时对齐 QDPT 实验七两组结果。共同按图像簇有放回重采样 10000 次，NumPy PCG64 seed42，按题目计权，百分位 95% CI。涨幅为去指令减原版，涨幅差为 QDPT 涨幅减本方法涨幅。子组与跨方法比较为探索性，未校正多重比较。
+
+| 分组 | 题数 | 原版 % | 去指令 % | 差值 pp | 改对 / 改错 | 配对 95% CI |
+|---|---:|---:|---:|---:|---:|---|
+| overall | 6259 | 54.8650 | 59.0829 | +4.2179 | 404 / 140 | [3.4084, 4.9825] |
+| yes_no | 3125 | 89.5680 | 90.6880 | +1.1200 | 86 / 51 | [0.3739, 1.8466] |
+| free_form | 3134 | 20.2616 | 27.5686 | +7.3070 | 318 / 89 | [5.8670, 8.7137] |
+| how | 129 | 7.7519 | 9.3023 | +1.5504 | 2 / 0 | [0.0000, 3.8462] |
+| other | 14 | 7.1429 | 7.1429 | 0.0000 | 0 / 0 | [0.0000, 0.0000] |
+| what | 2548 | 15.4239 | 21.3501 | +5.9262 | 228 / 77 | [4.4272, 7.4088] |
+| when | 13 | 0.0000 | 0.0000 | 0.0000 | 0 / 0 | [0.0000, 0.0000] |
+| where | 409 | 56.4792 | 74.8166 | +18.3374 | 87 / 12 | [13.9364, 22.7384] |
+| why | 21 | 0.0000 | 4.7619 | +4.7619 | 1 / 0 | [0.0000, 15.0000] |
+| where_is_this | 232 | 54.3103 | 78.8793 | +24.5690 | 65 / 8 | [18.1034, 31.0345] |
+| other_where | 177 | 59.3220 | 69.4915 | +10.1695 | 22 / 4 | [4.5455, 15.9091] |
+| excluding_template | 6027 | 54.8863 | 58.3209 | +3.4345 | 339 / 132 | [2.6599, 4.1858] |
+
+规范化预测改变 1708 题。平均回答词数 1.2521 → 1.3462。新结果开放题题型宏平均 19.5623%，官方单模型 95% CI [57.6162, 60.4959]。原始模板的 QDPT 差距 +4.0102pp [3.0916, 4.9155]。无提示时 QDPT 独占正确 333 题，Static P20 独占正确 240 题。where_is_this 为指定模板，other_where 为剩余 where，excluding_template 为剔除该模板的全部问题。

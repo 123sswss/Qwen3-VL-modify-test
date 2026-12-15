@@ -841,3 +841,21 @@ Image-only45/46、C-qmap45/46已由用户完成并回传成绩与配对CI，两�
 ## 2026-10-22 已完成：投稿证据包写入论文
 
 已将`outputs/paper_final_evidence_20261022_01/`的现有结果写入`sn-article-template/new qdpt-sn.tex`：更新PathVQA seed44 Test分项及对r2的配对统计，统一三seed汇总的整数计数精度；补充五类Validation分项和13组Overall配对结果；A/C-static使用已核验的同协议对照及新参照区间；Discussion与分支附录采用当前模型统计。心脏和烧伤六题的18张地图、层权重与回答已用于正文和附录图，保留固定案例及错误答案，并按实测变化幅度改写解说。旧学习率结果留在单独对照表，历史产物保持原样。以上补数、案例及分支统计的稿件占位已完成；B/C-static/A各seed45/46和此前列出的机制扩展继续按计算预算暂缓。本次执行为本机CPU编辑、制图及编译。
+
+## 2026-12-15 单次实验七已完成
+
+`qdpt7_no_instruction_seed44_epoch5_20261215`。用户启动正式 V1 seed44 epoch5 的 PathVQA Validation 无短答指令评估，已与原始预测逐题配对并记录在 EXPERIMENT_RESULTS.md 和 result.md。本次仅此一项。
+
+## 2026-12-15 实验七的四组基线，用户单次授权串行验证
+
+仅 PathVQA Validation seed44，依次 LoRA-r8 epoch3、CoCoOp-style epoch3、LoRA-r2 epoch5、Static P20 epoch3。各用既有正式权重，移除短答指令，匹配原版 raw、最多 32 token、temperature 0。复用已有含后缀基线和 QDPT 实验七，按同题同图比较各自涨幅及 QDPT 相对差距变化。独立结果目录 `pathvqa/outputs/qdpt7_baselines_no_instruction_seed44_20261215/`。只执行这四次推理。
+
+## 2026-12-15 实验七四组对照已全部完成
+
+PathVQA Validation seed44 四组按计划串行完成，退出码均为 0。北京时 10:23:11 至 11:20:44。本次授权结束。五种方法去掉短答指令均涨分，QDPT 涨幅最小，对 CoCoOp 和 Static P20 保持领先，LoRA-r2 的点估计反超 QDPT。固定单种子验证集的探索性比较，保留原投稿协议。详见 [五组配对汇总](pathvqa/outputs/qdpt7_baselines_no_instruction_seed44_20261215/comparison.md)。
+
+## 2026-12-15 阶段一，PathVQA V1 逐题答案监督，待用户启动
+
+`pathvqa_v1_answer90_stop10_lr3e4_5ep_seed44`。执行 `bash run_stage1_pathvqa.sh`，结果在 `pathvqa/outputs/阶段一/<实验名>_<时间>_<PID>/`。保留原始问题和全部原始答案，输入序列不变。仅在本次训练开启 `--answer-90-10`，去掉两侧模板换行的监督，每题 0.9 × 正文 token 平均 CE + 0.1 × im_end CE，再按题平均。首 token 与其他正文 token 等权。首批检查复用正式损失并记录两个 CE 和答案长度。
+
+正式 V1 split18，1,864,963 参数，seed44/data42、读写头同为 3e-4、batch2/累积16、修正累积归一化、五轮，保存 epoch3/4/5。固定 epoch5 串行评估 PathVQA Validation，主结果使用原短答指令，补充结果移除指令，分别对比同 seed 同协议的 58.8752% 和 60.5688%。保持 raw、32 token、temperature 0。无 Test、无自动关机。训练和评估由用户启动。

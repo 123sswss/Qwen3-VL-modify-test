@@ -21,6 +21,7 @@ from transformers import (
 )
 
 from pathvqa.data_pipeline import PathVQADataCollator, PathVQADataset, PathVQAParquetStore
+from pathvqa.answer_supervision import ANSWER_WEIGHT, STOP_WEIGHT, answer_forward, answer_labels
 from pathvqa.pathvqa_official_eval import build_prompt
 from RSVQA.data_pipeline import RSVQADataCollator, RSVQALRDataset
 from slake.data_pipeline import SLAKEDataCollator, SLAKEDataset
@@ -55,15 +56,21 @@ from slake.visual_selection_prefix_deep20_split_lr import (
 
 
 class RawQuestionDataset(Dataset):
-    def __init__(self, source: Dataset, tokenizer) -> None:
+    def __init__(self, source: Dataset, tokenizer, *, answer_90_10=False) -> None:
         self.source = source
         self.tokenizer = tokenizer
+        self.answer_90_10 = answer_90_10
+        if answer_90_10:
+            self.newline_id, = tokenizer.encode("\n", add_special_tokens=False)
+            self.end_id = source.im_end_token_id
 
     def __len__(self):
         return len(self.source)
 
     def __getitem__(self, index):
         row = dict(self.source[index])
+        if self.answer_90_10:
+            row["labels"] = answer_labels(row["labels"], self.newline_id, self.end_id)
         question = str(self.source.data[index]["question"]).strip()
         ids = self.tokenizer.encode(question, add_special_tokens=False)
         if not ids:
@@ -155,6 +162,13 @@ class V1Trainer(Trainer):
         return self.optimizer
 
 
+class AnswerTrainer(V1Trainer):
+    def compute_loss(self, model, inputs, return_outputs=False, num_items_in_batch=None):
+        # Accumulation is handled by Trainer with model_accepts_loss_kwargs=False.
+        loss, output, _, _ = answer_forward(model, inputs)
+        return (loss, output) if return_outputs else loss
+
+
 class V1AuditCallback(TrainerCallback):
     def __init__(self, output_dir: Path, processor, save_epochs: tuple[int, ...]) -> None:
         self.output_dir = output_dir
@@ -198,6 +212,7 @@ class V1AuditCallback(TrainerCallback):
 
 def real_batch_preflight(
     model, dataset, collator, output_dir: Path, batch_size: int = 2,
+    *, answer_90_10: bool = False,
 ) -> None:
     """Fail before training if the actual image/question batch cannot train V1."""
     if batch_size < 1 or len(dataset) < batch_size:
@@ -217,10 +232,17 @@ def real_batch_preflight(
     if getattr(model,"ablation_mode",None) == "c_image_only":
         model.diagnostic_probe = {}
         model.diagnostic_capture_features = True
-    output = model(**moved)
-    if output.loss is None or not bool(torch.isfinite(output.loss)):
+    loss_audit = {}
+    if answer_90_10:
+        loss, output, body, stop = answer_forward(model, moved)
+        loss_audit = {"answer_ce": float(body), "stop_ce": float(stop),
+                      "answer_lengths": (moved["labels"].ne(-100).sum(1) - 1).tolist()}
+    else:
+        output = model(**moved)
+        loss = output.loss
+    if loss is None or not bool(torch.isfinite(loss)):
         raise RuntimeError("V1 real batch has missing/nonfinite loss")
-    output.loss.backward()
+    loss.backward()
     groups = model.trainable_parameter_groups()
     grad_norms = {}
     for name, parameters in groups.items():
@@ -299,7 +321,7 @@ def real_batch_preflight(
                 raise RuntimeError("C-noVisual retains visual Prompt injection")
             path_audit["visual_prompt_parameters_absent_and_injection_bypassed"] = True
     audit = {
-        "loss": float(output.loss.detach()), "parameter_counts": model._audit_parameters(),
+        "loss": float(loss.detach()), **loss_audit, "parameter_counts": model._audit_parameters(),
         "batch_size": batch_size,
         "group_gradient_norms": grad_norms,
         "parameter_gradient_norms": model.first_backward_gradients,
@@ -561,9 +583,17 @@ def main() -> int:
     )
     parser.add_argument("--correct-loss-accumulation", action="store_true",
                         help="Use Trainer's equal-microbatch mean loss scaling; guarded by the read-only audit launcher")
+    parser.add_argument("--answer-90-10", action="store_true",
+                        help="PathVQA split18: per-example mean answer CE (90%%) and im_end CE (10%%)")
     parser.add_argument("--read-write-learning-rate", type=float, choices=(1e-4, 3e-4), default=1e-4,
                         help="Only value_blocks and prefix_output LR; original V1 split18 only")
     args = parser.parse_args()
+    if args.answer_90_10 and (args.dataset != "pathvqa" or args.visual_prompt_mode != "split18"
+                              or not args.correct_loss_accumulation):
+        parser.error("--answer-90-10 requires PathVQA, split18 and --correct-loss-accumulation")
+    loss_policy = ({"answer_mean": ANSWER_WEIGHT, "im_end": STOP_WEIGHT,
+                    "template_newlines": 0, "reduction": "mean_per_example"}
+                   if args.answer_90_10 else "native_token_mean")
     if args.epochs <= 0:
         raise ValueError("--epochs must be positive")
     if args.batch_size <= 0 or args.gradient_accumulation <= 0:
@@ -585,6 +615,7 @@ def main() -> int:
         "transformers": importlib.metadata.version("transformers"),
         "accelerate": importlib.metadata.version("accelerate"),
         "correct_loss_accumulation": args.correct_loss_accumulation,
+        "loss_policy": loss_policy,
         "epochs": args.epochs,
         "save_epochs": save_epochs,
         "visual_prompt_mode": args.visual_prompt_mode,
@@ -661,7 +692,7 @@ def main() -> int:
         base_collator = RSVQADataCollator(processor)
         dataset_name = "RSVQA-LR"
         split_manifest = Path(source_dataset.manifest["source_files"]["questions"])
-    dataset = RawQuestionDataset(source_dataset, processor.tokenizer)
+    dataset = RawQuestionDataset(source_dataset, processor.tokenizer, answer_90_10=args.answer_90_10)
     collator = RawQuestionCollator(processor, base_collator=base_collator)
     print(
         f"[V1_DATASET] dataset={dataset_name} split=train languages=all "
@@ -673,6 +704,7 @@ def main() -> int:
     cuda_rng = torch.cuda.get_rng_state_all() if torch.cuda.is_available() else []
     real_batch_preflight(
         model, dataset, collator, args.output_dir, batch_size=args.batch_size,
+        answer_90_10=args.answer_90_10,
     )
     if args.visual_prompt_mode in ("evidence_token","v20") or args.visual_prompt_mode in ABLATION_CLASSES:
         if args.dataset not in {"pathvqa", "rsvqa_lr"}:
@@ -686,7 +718,8 @@ def main() -> int:
     if cuda_rng:
         torch.cuda.set_rng_state_all(cuda_rng)
         torch.cuda.reset_peak_memory_stats()
-    trainer = V1Trainer(
+    trainer_cls = AnswerTrainer if args.answer_90_10 else V1Trainer
+    trainer = trainer_cls(
         model=model,
         visual_av10_learning_rate=args.visual_av10_learning_rate,
         read_write_learning_rate=args.read_write_learning_rate,
@@ -734,6 +767,7 @@ def main() -> int:
         "dataset": dataset_name, "model_seed": seed, "data_seed": data_seed,
         "train_split": "train", "languages": "all",
         "train_manifest": str(split_manifest) if split_manifest is not None else None,
+        "loss_policy": loss_policy,
         "answer_supervision": (
             "raw_release_answer_evaluated_with_official_count_ranges"
             if args.dataset == "rsvqa_lr" else "dataset_native_answer"

@@ -660,3 +660,23 @@ PathVQA采用读写LR1e-4（Test59.1209±.7169，seed44为59.8006），SLAKE/RSV
 
 ## 2026-10-22 Image-only与C-qmap补seed45/46完成
 Image-only45/46 Overall55.9355/57.7409，C-qmap45/46为59.1948/59.7380。结合已有seed44，完整新LR三seed59.2533，Image-only57.3734（平均差约1.88pp），C-qmap59.1149（差约.14pp）。Image-only45/46 Overall配对区间均在零下；C-qmap三次Overall区间均跨零。完整输出路径、分项及用户回传CI见主账本。四项已完成，B/C-static/A各45/46继续待补。
+
+## 2026-12-15 实验七，去掉推理短答指令
+
+`qdpt7_no_instruction_seed44_epoch5_20261215`，PathVQA Validation，最终 LR V1 seed44/data42 固定 epoch5。仅去掉推理短答后缀，Overall 58.8752→60.5688%，净增 106/6259，+1.6936pp，图像簇配对 95% CI [1.1266, 2.2530]。Yes/No +0.9920pp，Free-form +2.3931pp，where +12.7139pp。where is this? 贡献 47 题，剔除后仍 +0.9789pp。回答平均 1.33→1.39 词。仅此固定模型验证集结果，保留投稿协议。配对结果在 `pathvqa/outputs/qdpt7_no_instruction_seed44_epoch5_20261215/paired_results.json`。
+
+## 2026-12-15 实验七对照 LoRA-r8，qdpt7_lora_r8_no_instruction_seed44_20261215
+
+PathVQA Validation，seed44 固定 epoch3，仅移除短答指令。Overall 59.3386% → 61.5434%（3714 → 3852/6259），+2.2048pp [1.5846, 2.8369]。同为无短答指令时 QDPT 减 LoRA-r8 为 -0.9746pp [-1.8612, -0.1412]，两者涨幅之差为 -0.5113pp [-1.3118, 0.2990]。固定模型的图像簇配对 95% 区间。 详见 `pathvqa/outputs/qdpt7_baselines_no_instruction_seed44_20261215/lora_r8/paired_results.json`。
+
+## 2026-12-15 实验七对照 CoCoOp，qdpt7_cocoop_no_instruction_seed44_20261215
+
+PathVQA Validation，seed44 固定 epoch3，仅移除短答指令。Overall 57.4053% → 59.6261%（3593 → 3732/6259），+2.2208pp [1.6239, 2.8335]。同为无短答指令时 QDPT 减 CoCoOp 为 +0.9426pp [0.1457, 1.7039]，两者涨幅之差为 -0.5272pp [-1.2612, 0.2298]。固定模型的图像簇配对 95% 区间。 详见 `pathvqa/outputs/qdpt7_baselines_no_instruction_seed44_20261215/cocoop/paired_results.json`。
+
+## 2026-12-15 实验七对照 LoRA-r2，qdpt7_lora_r2_no_instruction_seed44_20261215
+
+PathVQA Validation，seed44 固定 epoch5，仅移除短答指令。Overall 57.1018% → 61.1120%（3574 → 3825/6259），+4.0102pp [3.2529, 4.7898]。同为无短答指令时 QDPT 减 LoRA-r2 为 -0.5432pp [-1.4180, 0.3167]，两者涨幅之差为 -2.3167pp [-3.2485, -1.4174]。固定模型的图像簇配对 95% 区间。 详见 `pathvqa/outputs/qdpt7_baselines_no_instruction_seed44_20261215/lora_r2/paired_results.json`。
+
+## 2026-12-15 实验七对照 Static P20，qdpt7_static_p20_no_instruction_seed44_20261215
+
+PathVQA Validation，seed44 固定 epoch3，仅移除短答指令。Overall 54.8650% → 59.0829%（3434 → 3698/6259），+4.2179pp [3.4084, 4.9825]。同为无短答指令时 QDPT 减 Static P20 为 +1.4859pp [0.6520, 2.3070]，两者涨幅之差为 -2.5244pp [-3.4605, -1.5700]。固定模型的图像簇配对 95% 区间。 详见 `pathvqa/outputs/qdpt7_baselines_no_instruction_seed44_20261215/static_p20/paired_results.json`。

@@ -680,3 +680,7 @@ PathVQA Validation，seed44 固定 epoch5，仅移除短答指令。Overall 57.1
 ## 2026-12-15 实验七对照 Static P20，qdpt7_static_p20_no_instruction_seed44_20261215
 
 PathVQA Validation，seed44 固定 epoch3，仅移除短答指令。Overall 54.8650% → 59.0829%（3434 → 3698/6259），+4.2179pp [3.4084, 4.9825]。同为无短答指令时 QDPT 减 Static P20 为 +1.4859pp [0.6520, 2.3070]，两者涨幅之差为 -2.5244pp [-3.4605, -1.5700]。固定模型的图像簇配对 95% 区间。 详见 `pathvqa/outputs/qdpt7_baselines_no_instruction_seed44_20261215/static_p20/paired_results.json`。
+
+## 2026-12-15 阶段一完成，PathVQA V1 逐题答案监督 90/10，seed44
+
+PathVQA Validation，模型 seed44/data42，epoch5。对比相同提示条件下的原版 V1。有短答指令 58.8752% → 59.9936%（+1.1184pp，配对 95% CI [0.3781, 1.8627]），净增 70 题中 41 题来自 Where is this?。无指令 60.5688% → 60.9203%（+0.3515pp，[-0.3572, 1.0539]），判断题 +30、开放题 −8。单 seed，主要收益集中在带指令的高频问句。 服务器项目内输出 `pathvqa/outputs/阶段一/pathvqa_v1_answer90_stop10_lr3e4_5ep_seed44_20261215_123545_7629/`。

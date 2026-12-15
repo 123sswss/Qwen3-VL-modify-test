@@ -859,3 +859,11 @@ PathVQA Validation seed44 四组按计划串行完成，退出码均为 0。北�
 `pathvqa_v1_answer90_stop10_lr3e4_5ep_seed44`。执行 `bash run_stage1_pathvqa.sh`，结果在 `pathvqa/outputs/阶段一/<实验名>_<时间>_<PID>/`。保留原始问题和全部原始答案，输入序列不变。仅在本次训练开启 `--answer-90-10`，去掉两侧模板换行的监督，每题 0.9 × 正文 token 平均 CE + 0.1 × im_end CE，再按题平均。首 token 与其他正文 token 等权。首批检查复用正式损失并记录两个 CE 和答案长度。
 
 正式 V1 split18，1,864,963 参数，seed44/data42、读写头同为 3e-4、batch2/累积16、修正累积归一化、五轮，保存 epoch3/4/5。固定 epoch5 串行评估 PathVQA Validation，主结果使用原短答指令，补充结果移除指令，分别对比同 seed 同协议的 58.8752% 和 60.5688%。保持 raw、32 token、temperature 0。无 Test、无自动关机。训练和评估由用户启动。
+
+## 2026-12-15 阶段一完成
+
+`pathvqa_v1_answer90_stop10_lr3e4_5ep_seed44_20261215_123545_7629` 已完成训练及两次 epoch5 Validation。带指令 59.9936%，无指令 60.9203%。详见两份实验台账。
+
+## 2026-12-15 阶段二 B1，PathVQA seed44 读写头解耦，待用户启动
+
+`pathvqa_v1_b1_answer90_stop10_read3e4_write1e4_5ep_seed44`，命令 `bash run_stage2_b1_pathvqa.sh`，输出 `pathvqa/outputs/阶段二/B1/<实验名>_<时间>_<PID>/`。只将阶段一 prefix_output 的 weight 和 bias 基础 LR 从 3e-4 调为 1e-4，三路 value_blocks 仍为 3e-4。沿用 split18、逐题 90/10 监督、model44/data42、batch2 累积16、修正归一化、从头训练五轮，保存第3/4/5轮。固定 epoch5 依次评估带短答指令与去指令的 Validation，对照阶段一 59.9936% 和 60.9203%。只跑 B1，无 Test、无自动关机。

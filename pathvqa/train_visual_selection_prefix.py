@@ -103,8 +103,9 @@ class RawQuestionCollator:
 
 class V1Trainer(Trainer):
     def __init__(self, *args, visual_av10_learning_rate: float = 1e-4,
-                 read_write_learning_rate: float = 1e-4, **kwargs):
+                 read_write_learning_rate: float = 1e-4, head_learning_rates=None, **kwargs):
         self.read_write_learning_rate = float(read_write_learning_rate)
+        self.head_learning_rates = head_learning_rates
         self.visual_av10_learning_rate = float(visual_av10_learning_rate)
         if self.visual_av10_learning_rate not in (3e-5, 1e-4):
             raise ValueError("V1 Visual18 Av10 learning rate must be 3e-5 or 1e-4")
@@ -135,7 +136,7 @@ class V1Trainer(Trainer):
             rates["visual_av10"] = self.visual_av10_learning_rate
         if getattr(self.model, "ablation_mode", None):
             rates = {name: rates[name] for name in groups}
-        if self.read_write_learning_rate != 1e-4:
+        if self.head_learning_rates is not None or self.read_write_learning_rate != 1e-4:
             # Split optimizer groups only: keep model construction and RNG unchanged.
             groups = dict(groups)
             projections = list(self.model.value_blocks.parameters())
@@ -144,8 +145,9 @@ class V1Trainer(Trainer):
                 p for p in groups["layer_condition"] if id(p) not in projection_ids
             ]
             groups["value_projection"] = projections
-            rates["value_projection"] = self.read_write_learning_rate
-            rates["prefix_output"] = self.read_write_learning_rate
+            rates["value_projection"], rates["prefix_output"] = (
+                self.head_learning_rates or (self.read_write_learning_rate,) * 2
+            )
         if set(rates) != set(groups):
             raise RuntimeError(f"V1 optimizer/group mismatch: rates={set(rates)} groups={set(groups)}")
         grouped = [p for parameters in groups.values() for p in parameters]
@@ -585,9 +587,18 @@ def main() -> int:
                         help="Use Trainer's equal-microbatch mean loss scaling; guarded by the read-only audit launcher")
     parser.add_argument("--answer-90-10", action="store_true",
                         help="PathVQA split18: per-example mean answer CE (90%%) and im_end CE (10%%)")
-    parser.add_argument("--read-write-learning-rate", type=float, choices=(1e-4, 3e-4), default=1e-4,
-                        help="Only value_blocks and prefix_output LR; original V1 split18 only")
+    heads = parser.add_mutually_exclusive_group()
+    heads.add_argument("--read-write-learning-rate", type=float, choices=(1e-4, 3e-4), default=1e-4,
+                       help="Shared base LR for value_blocks and prefix_output")
+    heads.add_argument("--head-learning-rates", type=float, nargs=2, metavar=("READ", "WRITE"),
+                       choices=(1e-4, 3e-4), help="Separate value_blocks and prefix_output base LRs")
     args = parser.parse_args()
+    head_config = {"read_write_learning_rate": args.read_write_learning_rate}
+    if args.head_learning_rates is not None:
+        if args.dataset != "pathvqa" or args.visual_prompt_mode != "split18":
+            parser.error("--head-learning-rates requires PathVQA split18")
+        head_config = {"value_projection_learning_rate": args.head_learning_rates[0],
+                       "prefix_output_learning_rate": args.head_learning_rates[1]}
     if args.answer_90_10 and (args.dataset != "pathvqa" or args.visual_prompt_mode != "split18"
                               or not args.correct_loss_accumulation):
         parser.error("--answer-90-10 requires PathVQA, split18 and --correct-loss-accumulation")
@@ -620,7 +631,7 @@ def main() -> int:
         "save_epochs": save_epochs,
         "visual_prompt_mode": args.visual_prompt_mode,
         "visual_av10_learning_rate": args.visual_av10_learning_rate,
-        "read_write_learning_rate": args.read_write_learning_rate,
+        **head_config,
         "batch_size": args.batch_size,
         "gradient_accumulation": args.gradient_accumulation,
         "effective_batch_size": args.batch_size * args.gradient_accumulation,
@@ -723,6 +734,7 @@ def main() -> int:
         model=model,
         visual_av10_learning_rate=args.visual_av10_learning_rate,
         read_write_learning_rate=args.read_write_learning_rate,
+        head_learning_rates=args.head_learning_rates,
         args=TrainingArguments(
             output_dir=str(args.output_dir / "trainer"), num_train_epochs=args.epochs,
             per_device_train_batch_size=args.batch_size,
@@ -777,7 +789,7 @@ def main() -> int:
             if args.dataset == "rsvqa_lr" else "dataset_native"
         ),
         "epochs": args.epochs, "saved_epochs": list(save_epochs),
-        "read_write_learning_rate": args.read_write_learning_rate,
+        **head_config,
         "visual_prompt_mode": args.visual_prompt_mode,
         "visual_av10_learning_rate": args.visual_av10_learning_rate,
         "trainable_parameters": counts,

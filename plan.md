@@ -867,3 +867,11 @@ PathVQA Validation seed44 四组按计划串行完成，退出码均为 0。北�
 ## 2026-12-15 阶段二 B1，PathVQA seed44 读写头解耦，待用户启动
 
 `pathvqa_v1_b1_answer90_stop10_read3e4_write1e4_5ep_seed44`，命令 `bash run_stage2_b1_pathvqa.sh`，输出 `pathvqa/outputs/阶段二/B1/<实验名>_<时间>_<PID>/`。只将阶段一 prefix_output 的 weight 和 bias 基础 LR 从 3e-4 调为 1e-4，三路 value_blocks 仍为 3e-4。沿用 split18、逐题 90/10 监督、model44/data42、batch2 累积16、修正归一化、从头训练五轮，保存第3/4/5轮。固定 epoch5 依次评估带短答指令与去指令的 Validation，对照阶段一 59.9936% 和 60.9203%。只跑 B1，无 Test、无自动关机。
+
+## 2026-12-15 阶段二 B1 完成，PathVQA 读 3e-4 写 1e-4，seed44
+
+`pathvqa_v1_b1_answer90_stop10_read3e4_write1e4_5ep_seed44_20261215_164754_14635` 已完成训练和两次 Validation。B1 两种协议均下降，参见两份实验台账。
+
+## 2026-12-15 阶段二 B2，单次夜间 PathVQA seed44 读 1e-4 写 3e-4
+
+`pathvqa_v1_b2_answer90_stop10_read1e4_write3e4_5ep_seed44`，运行 `bash run_stage2_b2_pathvqa.sh --shutdown`。仅对本次启动启用退出关机。对照阶段一，仅三路 value_blocks 基础 LR 从 3e-4 降至 1e-4，prefix_output 保持 3e-4。原始 V1 split18、逐题 90/10、seed44/data42、batch2 累积16，修正归一化，从头训练五轮保存 3/4/5。固定 epoch5 依次跑带短答指令和去指令的完整 Validation，对照阶段一 59.9936% 与 60.9203%。输出 `pathvqa/outputs/阶段二/B2/<实验名>_<时间>_<PID>/`。成功或执行报错均记录阶段及退出码并 sync，再用 Bash 调用 /usr/bin/shutdown。仅此一组，无重试、Test 或后续任务。

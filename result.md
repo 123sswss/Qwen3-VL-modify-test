@@ -684,3 +684,7 @@ PathVQA Validation，seed44 固定 epoch3，仅移除短答指令。Overall 54.8
 ## 2026-12-15 阶段一完成，PathVQA V1 逐题答案监督 90/10，seed44
 
 PathVQA Validation，模型 seed44/data42，epoch5。对比相同提示条件下的原版 V1。有短答指令 58.8752% → 59.9936%（+1.1184pp，配对 95% CI [0.3781, 1.8627]），净增 70 题中 41 题来自 Where is this?。无指令 60.5688% → 60.9203%（+0.3515pp，[-0.3572, 1.0539]），判断题 +30、开放题 −8。单 seed，主要收益集中在带指令的高频问句。 服务器项目内输出 `pathvqa/outputs/阶段一/pathvqa_v1_answer90_stop10_lr3e4_5ep_seed44_20261215_123545_7629/`。
+
+## 2026-12-15 阶段二 B1 完成，PathVQA 读 3e-4 写 1e-4，seed44
+
+B1 对阶段一，PathVQA Validation seed44 固定 epoch5。只把写入头基础 LR 从 3e-4 降至 1e-4。带指令 59.9936% → 59.0350%（−0.9586pp，配对 95% CI [−1.7004, −0.2023]），无指令 60.9203% → 60.1054%（−0.8148pp，[−1.5007, −0.1290]）。分别少对 60、51 题。保留阶段一作为当前对照。 输出 `/root/autodl-tmp/Qwen3-VL-modify-test/pathvqa/outputs/阶段二/B1/pathvqa_v1_b1_answer90_stop10_read3e4_write1e4_5ep_seed44_20261215_164754_14635/`。

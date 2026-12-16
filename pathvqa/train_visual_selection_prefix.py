@@ -120,6 +120,8 @@ class V1Trainer(Trainer):
             "question_context": 1e-4, "maps": 1e-4,
             "layer_condition": 1e-4,
         }
+        if "map_logit_scales" in groups:
+            rates["map_logit_scales"] = 1e-3
         if "alpha" in groups:
             rates["alpha"] = 1e-4
         else:
@@ -197,6 +199,9 @@ class V1AuditCallback(TrainerCallback):
                 for p in group["params"] if p.grad is not None
             ))
         if int(state.global_step) % 20 == 0:
+            if "map_logit_scales" in groups:
+                for layer, grad in zip(model.selection_layers, model.map_logit_scales.grad.tolist()):
+                    row[f"map{layer}_log_scale_grad_post_clip"] = grad
             with self.step_path.open("a", encoding="utf-8") as handle:
                 handle.write(json.dumps(row, ensure_ascii=False) + "\n")
             print("[V1_DIAGNOSTICS] " + json.dumps(row, ensure_ascii=False))
@@ -260,6 +265,8 @@ def real_batch_preflight(
     ) + tuple(
         f"{prefix}.{i}.weight" for prefix in ("query_heads", "key_heads") for i in range(3)
     )
+    if "map_logit_scales" in groups:
+        required += ("map_logit_scales",)
     if "alpha" in groups:
         required += ("alpha",) + tuple(f"value_norms.{i}.weight" for i in range(3))
     else:
@@ -423,6 +430,7 @@ def v1b_generation_roundtrip_preflight(
 
 def construct_with_v0_initialization_audit(
     base, seed: int, output_dir: Path, *, visual_prompt_mode: str = "split18",
+    cosine_qk: bool = False,
 ):
     """Compare every shared trainable tensor against fresh same-seed V0."""
     if visual_prompt_mode in ABLATION_CLASSES:
@@ -466,12 +474,14 @@ def construct_with_v0_initialization_audit(
         "deep20_split_lr_l16_23": VisualSelectionPrefixDeep20SplitLRModel,
     }
     model_class = model_classes[visual_prompt_mode]
-    model = model_class(base, init_seed=seed)
+    options = {"cosine_qk": True} if cosine_qk else {}
+    model = model_class(base, init_seed=seed, **options)
     actual = {
         name: parameter for name, parameter in model.named_parameters()
         if parameter.requires_grad
         and (visual_prompt_mode in ("evidence_token","v20") or not name.startswith("prefix_output."))
         and name != "alpha"
+        and name != "map_logit_scales"
         and name != "visual_prompt20"
         and not name.startswith("visual_deep_prompts.")
         and not name.startswith("visual_deep_low_prompts.")
@@ -548,6 +558,7 @@ def construct_with_v0_initialization_audit(
         ), "equal": True,
         "tensor_count": len(common), "visual_prompt_mode": visual_prompt_mode,
         "visual_prompt": visual_prompt_audit,
+        **({"cosine_qk": model.cosine_config()} if cosine_qk else {}),
     }
     with (output_dir / "v1_shared_initialization_audit.json").open("w", encoding="utf-8") as handle:
         json.dump(audit, handle, indent=2)
@@ -587,12 +598,16 @@ def main() -> int:
                         help="Use Trainer's equal-microbatch mean loss scaling; guarded by the read-only audit launcher")
     parser.add_argument("--answer-90-10", action="store_true",
                         help="PathVQA split18: per-example mean answer CE (90%%) and im_end CE (10%%)")
+    parser.add_argument("--cosine-qk", action="store_true",
+                        help="PathVQA split18: cosine patch scores with one learned scale per layer")
     heads = parser.add_mutually_exclusive_group()
     heads.add_argument("--read-write-learning-rate", type=float, choices=(1e-4, 3e-4), default=1e-4,
                        help="Shared base LR for value_blocks and prefix_output")
     heads.add_argument("--head-learning-rates", type=float, nargs=2, metavar=("READ", "WRITE"),
                        choices=(1e-4, 3e-4), help="Separate value_blocks and prefix_output base LRs")
     args = parser.parse_args()
+    if args.cosine_qk and (args.dataset != "pathvqa" or args.visual_prompt_mode != "split18"):
+        parser.error("--cosine-qk requires PathVQA split18")
     head_config = {"read_write_learning_rate": args.read_write_learning_rate}
     if args.head_learning_rates is not None:
         if args.dataset != "pathvqa" or args.visual_prompt_mode != "split18":
@@ -626,6 +641,7 @@ def main() -> int:
         "transformers": importlib.metadata.version("transformers"),
         "accelerate": importlib.metadata.version("accelerate"),
         "correct_loss_accumulation": args.correct_loss_accumulation,
+        "cosine_qk": args.cosine_qk,
         "loss_policy": loss_policy,
         "epochs": args.epochs,
         "save_epochs": save_epochs,
@@ -650,10 +666,11 @@ def main() -> int:
     base.config.use_cache = False
     model = construct_with_v0_initialization_audit(
         base, seed, args.output_dir, visual_prompt_mode=args.visual_prompt_mode,
+        cosine_qk=args.cosine_qk,
     )
     counts = model._audit_parameters()
     expected_trainable = {
-        "split18": EXPECTED_TRAINABLE,
+        "split18": EXPECTED_TRAINABLE + (3 if args.cosine_qk else 0),
         "v20": EXPECTED_TRAINABLE,
         "direct_summary": EXPECTED_TRAINABLE_DIRECT,
         "evidence_token": EXPECTED_TRAINABLE,
@@ -794,6 +811,7 @@ def main() -> int:
         "visual_av10_learning_rate": args.visual_av10_learning_rate,
         "trainable_parameters": counts,
         "total_trainable_parameters": sum(counts.values()),
+        **({"cosine_qk": model.cosine_config()} if args.cosine_qk else {}),
         "train_metrics": result.metrics,
         "alpha_calibration": getattr(model, "alpha_calibration_audit", None),
         "ablation_mode": getattr(model, "ablation_mode", None),

@@ -448,18 +448,29 @@ class VisualSelectionOffsetModel(nn.Module):
         )
         blocks = []
         diagnostics: dict[str, torch.Tensor] = {}
+        scales = self.cosine_scales() if hasattr(self, "map_logit_scales") else None
         for li, layer in enumerate(layers):
             h_all = features[layer]
             if h_all.shape[0] != sum(patches):
                 raise RuntimeError(f"ViT layer {layer} contains unexpected prompt/padding tokens")
             segments = torch.split(h_all.to(device=question.device, dtype=torch.float32), patches, dim=0)
             q = self.query_heads[li](u)
+            if scales is not None:
+                diagnostics[f"map{layer}_scale"] = scales[li].detach()
+                diagnostics[f"map{layer}_q_norm"] = q.detach().float().norm(dim=-1).mean()
+                q = torch.nn.functional.normalize(q.float(), dim=-1, eps=1e-6)
+                key_norms = []
             summaries = []
             entropies, top_mass = [], []
             merged_maps = []
             for b, (h, value) in enumerate(zip(segments, values)):
                 keys = self.key_heads[li](self.key_norms[li](h))
-                logits = (keys * q[b]).sum(dim=-1) / math.sqrt(QUESTION_WIDTH)
+                if scales is None:
+                    logits = (keys * q[b]).sum(dim=-1) / math.sqrt(QUESTION_WIDTH)
+                else:
+                    key_norms.append(keys.detach().float().norm(dim=-1).mean())
+                    keys = torch.nn.functional.normalize(keys.float(), dim=-1, eps=1e-6)
+                    logits = (keys * q[b]).sum(dim=-1) * scales[li]
                 patch_prob = logits.softmax(dim=0)
                 merged_prob = patch_prob.reshape(-1, 4).sum(dim=1)
                 if getattr(self, "diagnostic_uniform_maps", False):
@@ -483,6 +494,8 @@ class VisualSelectionOffsetModel(nn.Module):
             blocks.append(block)
             diagnostics[f"map{layer}_entropy_norm"] = torch.stack(entropies).mean().detach()
             diagnostics[f"map{layer}_top_mass"] = torch.stack(top_mass).mean().detach()
+            if scales is not None:
+                diagnostics[f"map{layer}_k_norm"] = torch.stack(key_norms).mean()
             diagnostics[f"layer{layer}_weight"] = beta[:, li].mean().detach()
             diagnostics[f"layer{layer}_summary_rms"] = z.square().mean().sqrt().detach()
         return torch.cat(blocks, dim=-1), diagnostics

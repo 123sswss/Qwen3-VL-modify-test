@@ -10,7 +10,7 @@ import torch
 from PIL import Image
 from transformers import AutoModelForImageTextToText, AutoProcessor
 
-from slake.visual_selection_prefix import CONFIG_NAME, VisualSelectionPrefixModel
+from slake.visual_selection_prefix import CONFIG_NAME, COSINE_QK_METHOD, VisualSelectionPrefixModel
 from slake.visual_selection_prefix_v20 import VisualSelectionPrefixV20Model
 from slake.visual_selection_prefix_ablation import ABLATION_CLASSES
 from slake.visual_selection_prefix_direct import VisualSelectionPrefixDirectModel
@@ -58,7 +58,8 @@ class VisualSelectionPrefixInterface:
             model_class = VisualSelectionPrefixV20Model
         else:
             model_class = VisualSelectionPrefixModel
-        self.model = model_class(base, init_seed=int(config["init_seed"]))
+        options = {"cosine_qk": True} if method == COSINE_QK_METHOD else {}
+        self.model = model_class(base, init_seed=int(config["init_seed"]), **options)
         self.model.load_v1(checkpoint)
         self.model.eval()
         self.prefix_tokens = int(config.get("prefix_tokens", 20))

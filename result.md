@@ -688,3 +688,7 @@ PathVQA Validation，模型 seed44/data42，epoch5。对比相同提示条件下
 ## 2026-12-15 阶段二 B1 完成，PathVQA 读 3e-4 写 1e-4，seed44
 
 B1 对阶段一，PathVQA Validation seed44 固定 epoch5。只把写入头基础 LR 从 3e-4 降至 1e-4。带指令 59.9936% → 59.0350%（−0.9586pp，配对 95% CI [−1.7004, −0.2023]），无指令 60.9203% → 60.1054%（−0.8148pp，[−1.5007, −0.1290]）。分别少对 60、51 题。保留阶段一作为当前对照。 输出 `/root/autodl-tmp/Qwen3-VL-modify-test/pathvqa/outputs/阶段二/B1/pathvqa_v1_b1_answer90_stop10_read3e4_write1e4_5ep_seed44_20261215_164754_14635/`。
+
+## 2026-12-16 阶段二 B2 完成，PathVQA 读 1e-4 写 3e-4，seed44
+
+B2 对阶段一，PathVQA Validation seed44 固定 epoch5。只把三路 value_blocks 的基础 LR 从 3e-4 降至 1e-4。带指令 59.9936% → 58.4438%（−1.5498pp，配对 95% CI [−2.3122, −0.8108]），无指令 60.9203% → 60.1534%（−0.7669pp，[−1.4720, −0.0936]）。分别少对 97、48 题。带指令时参考为 oral 的题少对 57 题。阶段一仍为三种读写 LR 组合中两项成绩最高者。 服务器输出 `/root/autodl-tmp/Qwen3-VL-modify-test/pathvqa/outputs/阶段二/B2/pathvqa_v1_b2_answer90_stop10_read1e4_write3e4_5ep_seed44_20261215_211410_22117/`。

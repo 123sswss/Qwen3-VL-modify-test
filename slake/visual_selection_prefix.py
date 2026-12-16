@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import inspect
 import json
+import math
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Iterator
@@ -20,6 +21,9 @@ from slake.visual_selection_offset import (
 CONFIG_NAME = "visual_selection_prefix_config.json"
 WEIGHTS_NAME = "visual_selection_prefix.pt"
 EXPECTED_TRAINABLE = 1_864_963
+COSINE_QK_METHOD = "visual_selection_prefix_p20_v1_cosine_qk"
+INITIAL_LOGIT_SCALE = math.sqrt(QUESTION_WIDTH)
+MAX_LOGIT_SCALE = 100.0
 EXPECTED_GROUP_COUNTS = {
     "p20": 51_200, "visual_s8": 8_192, "visual_av10": 10_240,
     "question_context": 345_088, "maps": 448_896,
@@ -40,7 +44,7 @@ class VisualSelectionPrefixModel(nn.Module):
     _question_summary = VisualSelectionOffsetModel._question_summary
     _condition = VisualSelectionOffsetModel._condition
 
-    def __init__(self, base_model: nn.Module, init_seed: int = 44) -> None:
+    def __init__(self, base_model: nn.Module, init_seed: int = 44, *, cosine_qk: bool = False) -> None:
         super().__init__()
         self.base_model = base_model
         self.init_seed = int(init_seed)
@@ -85,6 +89,11 @@ class VisualSelectionPrefixModel(nn.Module):
         self.prefix_output = nn.Linear(192, 2560)
         nn.init.normal_(self.prefix_output.weight, mean=0.0, std=OUTPUT_INIT_STD)
         nn.init.zeros_(self.prefix_output.bias)
+        if cosine_qk:
+            self.method_name = COSINE_QK_METHOD
+            self.map_logit_scales = nn.Parameter(self.p20.new_full(
+                (len(LAYERS),), math.log(INITIAL_LOGIT_SCALE),
+            ))
         for module in (
             self.text_projection, self.question_depthwise, self.question_pointwise,
             self.question_norm, self.question_pool, self.query_heads,
@@ -121,8 +130,17 @@ class VisualSelectionPrefixModel(nn.Module):
         self._install_first_backward_hooks()
         self._audit_parameters()
 
-    def trainable_parameter_groups(self) -> dict[str, list[nn.Parameter]]:
+    def cosine_scales(self) -> torch.Tensor:
+        return self.map_logit_scales.float().clamp(max=math.log(MAX_LOGIT_SCALE)).exp()
+
+    def cosine_config(self) -> dict[str, Any]:
         return {
+            "initial_scale": INITIAL_LOGIT_SCALE, "max_scale": MAX_LOGIT_SCALE,
+            "scales_by_layer": dict(zip(self.selection_layers, self.cosine_scales().detach().tolist())),
+        }
+
+    def trainable_parameter_groups(self) -> dict[str, list[nn.Parameter]]:
+        groups = {
             "p20": [self.p20], "visual_s8": [self.visual_s8],
             "visual_av10": [self.visual_av10],
             "question_context": list(self.text_projection.parameters())
@@ -134,6 +152,9 @@ class VisualSelectionPrefixModel(nn.Module):
             + list(self.value_blocks.parameters()),
             "prefix_output": list(self.prefix_output.parameters()),
         }
+        if self.method_name == COSINE_QK_METHOD:
+            groups["map_logit_scales"] = [self.map_logit_scales]
+        return groups
 
     def _audit_parameters(self) -> dict[str, int]:
         groups = self.trainable_parameter_groups()
@@ -142,7 +163,10 @@ class VisualSelectionPrefixModel(nn.Module):
         if len(grouped) != len({id(p) for p in grouped}) or {id(p) for p in grouped} != {id(p) for p in active}:
             raise RuntimeError("V1 parameter groups are not a unique complete partition")
         counts = {name: sum(p.numel() for p in values) for name, values in groups.items()}
-        if counts != EXPECTED_GROUP_COUNTS or sum(counts.values()) != EXPECTED_TRAINABLE:
+        expected = EXPECTED_GROUP_COUNTS.copy()
+        if self.method_name == COSINE_QK_METHOD:
+            expected["map_logit_scales"] = len(LAYERS)
+        if counts != expected or sum(counts.values()) != EXPECTED_TRAINABLE + expected.get("map_logit_scales", 0):
             raise RuntimeError(f"V1 parameter budget mismatch: {counts}")
         if any(p.requires_grad for p in self.base_model.parameters()):
             raise RuntimeError("V1 backbone is not frozen")
@@ -298,6 +322,8 @@ class VisualSelectionPrefixModel(nn.Module):
             "output_init_distribution": "normal", "output_init_std": OUTPUT_INIT_STD,
             "trainable_parameters": self._audit_parameters(),
         }
+        if self.method_name == COSINE_QK_METHOD:
+            config["cosine_qk"] = self.cosine_config()
         with (path / CONFIG_NAME).open("w", encoding="utf-8") as handle:
             json.dump(config, handle, indent=2)
         torch.save(

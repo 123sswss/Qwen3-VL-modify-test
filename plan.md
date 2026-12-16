@@ -875,3 +875,13 @@ PathVQA Validation seed44 四组按计划串行完成，退出码均为 0。北�
 ## 2026-12-15 阶段二 B2，单次夜间 PathVQA seed44 读 1e-4 写 3e-4
 
 `pathvqa_v1_b2_answer90_stop10_read1e4_write3e4_5ep_seed44`，运行 `bash run_stage2_b2_pathvqa.sh --shutdown`。仅对本次启动启用退出关机。对照阶段一，仅三路 value_blocks 基础 LR 从 3e-4 降至 1e-4，prefix_output 保持 3e-4。原始 V1 split18、逐题 90/10、seed44/data42、batch2 累积16，修正归一化，从头训练五轮保存 3/4/5。固定 epoch5 依次跑带短答指令和去指令的完整 Validation，对照阶段一 59.9936% 与 60.9203%。输出 `pathvqa/outputs/阶段二/B2/<实验名>_<时间>_<PID>/`。成功或执行报错均记录阶段及退出码并 sync，再用 Bash 调用 /usr/bin/shutdown。仅此一组，无重试、Test 或后续任务。
+
+## 2026-12-16 阶段二 B2 完成，PathVQA 读 1e-4 写 3e-4，seed44
+
+`pathvqa_v1_b2_answer90_stop10_read1e4_write3e4_5ep_seed44_20261215_211410_22117` 训练、两次 Validation 和关机请求均已正常退出。B2 相比阶段一两项均下降，结果与诊断已记入两份台账。
+
+## 2026-12-16 阶段一 C1 待运行，PathVQA Q/K 归一化与逐层可学习缩放
+
+`pathvqa_v1_c1_cosine_qk_answer90_stop10_lr3e4_5ep_seed44`，命令 `bash run_stage1_c1_pathvqa.sh`，输出 `pathvqa/outputs/阶段一/C1/<实验名>_<时间>_<PID>/`。对照为阶段一的 90/10 逐题监督、读写头均 3e-4，保留 split18、model44/data42、batch2 累积16 和修正的损失归一化。从头训练 5 轮，保存第 3/4/5 轮，固定第 5 轮跑带短答指令和去指令两次 Validation，分别对比 59.9936% 和 60.9203%。无 Test、无自动关机。
+
+仅改变第 5/11/17 层的空间打分。投影后 Q 和每个 patch 的 K 分别用 FP32 做 L2 归一化（eps=1e-6），余弦相似度乘逐层独立的 exp(log_scale)，初值 √128，上限 100。新增三个 log_scale 使用单独的 AdamW 参数组，基础 LR 1e-3、零权重衰减，沿用原调度。总可训练参数 1,864,966。记录各层归一化前 Q/K 范数、缩放值、缩放参数梯度、patch 归一化熵与合并后最大概率。该组一起检验归一化和可学习缩放的联合效果。

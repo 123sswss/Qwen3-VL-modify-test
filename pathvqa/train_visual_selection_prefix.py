@@ -27,6 +27,7 @@ from RSVQA.data_pipeline import RSVQADataCollator, RSVQALRDataset
 from slake.data_pipeline import SLAKEDataCollator, SLAKEDataset
 from slake.visual_selection_offset import VisualSelectionOffsetModel
 from slake.visual_selection_prefix import EXPECTED_TRAINABLE, VisualSelectionPrefixModel
+from slake.visual_selection_write_heads import TOTALS, install_head
 from slake.visual_selection_prefix_v20 import VisualSelectionPrefixV20Model
 from slake.visual_selection_prefix_ablation import ABLATION_CLASSES, EXPECTED_TOTALS
 from slake.visual_selection_prefix_direct import (
@@ -122,6 +123,8 @@ class V1Trainer(Trainer):
         }
         if "map_logit_scales" in groups:
             rates["map_logit_scales"] = 1e-3
+        if "interaction" in groups:
+            rates["interaction"] = self.read_write_learning_rate
         if "alpha" in groups:
             rates["alpha"] = 1e-4
         else:
@@ -199,6 +202,9 @@ class V1AuditCallback(TrainerCallback):
                 for p in group["params"] if p.grad is not None
             ))
         if int(state.global_step) % 20 == 0:
+            if hasattr(model, "write_head") and (self.output_dir.parent / "STOP").exists():
+                print("[D_STOP] suite stop requested", flush=True)
+                raise SystemExit(130)
             if "map_logit_scales" in groups:
                 for layer, grad in zip(model.selection_layers, model.map_logit_scales.grad.tolist()):
                     row[f"map{layer}_log_scale_grad_post_clip"] = grad
@@ -270,9 +276,17 @@ def real_batch_preflight(
     if "alpha" in groups:
         required += ("alpha",) + tuple(f"value_norms.{i}.weight" for i in range(3))
     else:
-        required += ("prefix_output.weight",) + tuple(
-            f"value_blocks.{i}.weight" for i in range(3)
-        )
+        required += ("prefix_output.weight",)
+        head = getattr(model, "write_head", None)
+        if head in ("d1", "d3"):
+            # D3 up-projection starts at zero, so down gradients start at zero.
+            suffix = "weight" if head == "d1" else "1.weight"
+            required += ("value_blocks.shared.weight",) + tuple(
+                f"value_blocks.private.{i}.{suffix}" for i in range(3))
+        else:
+            required += tuple(f"value_blocks.{i}.weight" for i in range(3))
+        if head == "d2":
+            required += ("interaction.2.weight",)
     mode = getattr(model, "ablation_mode", None)
     if mode == "c_static":
         required = ("p20", "visual_s8", "visual_av10")
@@ -600,12 +614,16 @@ def main() -> int:
                         help="PathVQA split18: per-example mean answer CE (90%%) and im_end CE (10%%)")
     parser.add_argument("--cosine-qk", action="store_true",
                         help="PathVQA split18: cosine patch scores with one learned scale per layer")
+    parser.add_argument("--write-head", choices=tuple(TOTALS))
     heads = parser.add_mutually_exclusive_group()
     heads.add_argument("--read-write-learning-rate", type=float, choices=(1e-4, 3e-4), default=1e-4,
                        help="Shared base LR for value_blocks and prefix_output")
     heads.add_argument("--head-learning-rates", type=float, nargs=2, metavar=("READ", "WRITE"),
                        choices=(1e-4, 3e-4), help="Separate value_blocks and prefix_output base LRs")
     args = parser.parse_args()
+    if args.write_head and (args.cosine_qk or not args.answer_90_10 or
+                            args.head_learning_rates or args.read_write_learning_rate != 3e-4):
+        parser.error("D heads require stage-one 90/10, original attention and shared LR 3e-4")
     if args.cosine_qk and (args.dataset != "pathvqa" or args.visual_prompt_mode != "split18"):
         parser.error("--cosine-qk requires PathVQA split18")
     head_config = {"read_write_learning_rate": args.read_write_learning_rate}
@@ -642,6 +660,7 @@ def main() -> int:
         "accelerate": importlib.metadata.version("accelerate"),
         "correct_loss_accumulation": args.correct_loss_accumulation,
         "cosine_qk": args.cosine_qk,
+        "write_head": args.write_head,
         "loss_policy": loss_policy,
         "epochs": args.epochs,
         "save_epochs": save_epochs,
@@ -668,9 +687,11 @@ def main() -> int:
         base, seed, args.output_dir, visual_prompt_mode=args.visual_prompt_mode,
         cosine_qk=args.cosine_qk,
     )
+    if args.write_head:
+        install_head(model, args.write_head)
     counts = model._audit_parameters()
     expected_trainable = {
-        "split18": EXPECTED_TRAINABLE + (3 if args.cosine_qk else 0),
+        "split18": TOTALS.get(args.write_head, EXPECTED_TRAINABLE + (3 if args.cosine_qk else 0)),
         "v20": EXPECTED_TRAINABLE,
         "direct_summary": EXPECTED_TRAINABLE_DIRECT,
         "evidence_token": EXPECTED_TRAINABLE,

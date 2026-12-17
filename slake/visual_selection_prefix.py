@@ -11,6 +11,7 @@ from typing import Any, Iterator
 
 import torch
 from torch import nn
+from slake.visual_selection_write_heads import TOTALS, write_shift
 
 from slake.visual_selection_offset import (
     BLOCK_WIDTH, LAYERS, OUTPUT_INIT_STD, QUESTION_WIDTH,
@@ -154,6 +155,8 @@ class VisualSelectionPrefixModel(nn.Module):
         }
         if self.method_name == COSINE_QK_METHOD:
             groups["map_logit_scales"] = [self.map_logit_scales]
+        if hasattr(self, "interaction"):
+            groups["interaction"] = list(self.interaction.parameters())
         return groups
 
     def _audit_parameters(self) -> dict[str, int]:
@@ -166,7 +169,13 @@ class VisualSelectionPrefixModel(nn.Module):
         expected = EXPECTED_GROUP_COUNTS.copy()
         if self.method_name == COSINE_QK_METHOD:
             expected["map_logit_scales"] = len(LAYERS)
-        if counts != expected or sum(counts.values()) != EXPECTED_TRAINABLE + expected.get("map_logit_scales", 0):
+        head = getattr(self, "write_head", None)
+        if head == "d2":
+            expected["interaction"] = 12_512
+        elif head == "d3":
+            expected.update(layer_condition=555_907, prefix_output=412_160)
+        total = TOTALS.get(head, EXPECTED_TRAINABLE + expected.get("map_logit_scales", 0))
+        if counts != expected or sum(counts.values()) != total:
             raise RuntimeError(f"V1 parameter budget mismatch: {counts}")
         if any(p.requires_grad for p in self.base_model.parameters()):
             raise RuntimeError("V1 backbone is not frozen")
@@ -179,6 +188,8 @@ class VisualSelectionPrefixModel(nn.Module):
         return self.base_model.get_input_embeddings()
 
     def _prefix_shift(self, condition: torch.Tensor) -> torch.Tensor:
+        if hasattr(self, "write_head"):
+            return write_shift(self, condition)
         return self.prefix_output(torch.relu(condition))
 
     def _expand(self, batch: dict[str, Any]):
@@ -324,6 +335,9 @@ class VisualSelectionPrefixModel(nn.Module):
         }
         if self.method_name == COSINE_QK_METHOD:
             config["cosine_qk"] = self.cosine_config()
+        if hasattr(self, "write_head"):
+            config.update(write_head=self.write_head, condition_width=self.prefix_output.in_features,
+                          block_width={"d1": 32, "d2": 64, "d3": 160}[self.write_head])
         with (path / CONFIG_NAME).open("w", encoding="utf-8") as handle:
             json.dump(config, handle, indent=2)
         torch.save(

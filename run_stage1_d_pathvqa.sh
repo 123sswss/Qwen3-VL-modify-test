@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")"
+export PYTHONUNBUFFERED=1
+PY="${V1_PYTHON:-/root/miniconda3/bin/python}"
+MODEL="${MMRL_MODEL_PATH:-/root/autodl-tmp/model}"
+DATA="${PATHVQA_DATA_ROOT:-/root/autodl-tmp/dataset/pathVQA}"
+ROOT=pathvqa/outputs/阶段一/D
+SHUTDOWN=0
+if [[ $# == 1 && $1 == --shutdown ]]; then
+  [[ -x /usr/bin/shutdown && -d /root/autodl-tmp ]] || exit 2
+  SHUTDOWN=1
+elif (( $# )); then
+  exit 2
+fi
+mkdir -p "$ROOT"
+exec 9>"$ROOT/.run.lock"
+flock -n 9 || { echo "D suite already active"; exit 1; }
+SUITE="$ROOT/$(date +%Y%m%d_%H%M%S)_$$"
+mkdir "$SUITE"
+echo "[D_SUITE] $PWD/$SUITE"
+printf 'pid=%s\ncommit=%s\nshutdown=%s\n' "$$" "$(git rev-parse HEAD)" "$SHUTDOWN" > "$SUITE/config.txt"
+stage=starting
+out=
+finish() {
+  local code=$?
+  trap - EXIT
+  set +e
+  printf 'stage=%s\nexit_code=%s\nfinished=%s\n' "$stage" "$code" "$(date -Is)" > "$SUITE/exit_status.txt"
+  if [[ -n $out && -d $out ]]; then cp "$SUITE/exit_status.txt" "$out/exit_status.txt"; fi
+  sync
+  if (( SHUTDOWN && code == 0 )) && [[ $stage == completed ]]; then
+    date -Is > "$SUITE/shutdown.log"
+    sync
+    /usr/bin/shutdown >> "$SUITE/shutdown.log" 2>&1
+    code=$?
+    echo "shutdown_exit_code=$code" >> "$SUITE/shutdown.log"
+    sync
+  fi
+  exit "$code"
+}
+trap finish EXIT
+step() {
+  stage="$head/$1"
+  local log="$out/$1.log"
+  shift
+  if [[ -f "$SUITE/STOP" ]]; then stage=stopped; exit 130; fi
+  echo "$stage" > "$SUITE/current"
+  echo "[D_STEP] $stage $(date -Is)"
+  "$PY" "$@" 2>&1 | tee "$log"
+}
+for head in d1 d2 d3; do
+  out="$SUITE/$head"
+  mkdir "$out"
+  step train -m pathvqa.train_visual_selection_prefix --dataset pathvqa \
+    --model-path "$MODEL" --data-root "$DATA" --output-dir "$out" \
+    --experiment-name "pathvqa_v1_${head}_answer90_stop10_lr3e4_5ep_seed44" \
+    --visual-prompt-mode split18 --write-head "$head" --read-write-learning-rate 3e-4 \
+    --model-seed 44 --epochs 5 --save-epochs 3 4 5 \
+    --batch-size 2 --gradient-accumulation 16 --correct-loss-accumulation --answer-90-10
+  for protocol in eval_validation eval_validation_no_instruction; do
+    extra=()
+    if [[ $protocol == eval_validation_no_instruction ]]; then extra+=(--no-instruction); fi
+    step "$protocol" -m pathvqa.pathvqa_official_eval --backend visual-selection-prefix \
+      --base-model "$MODEL" --checkpoint "$out/checkpoints/epoch_5" --data-root "$DATA" \
+      --split validation --temperature 0 --max-new-tokens 32 --answer-mode raw "${extra[@]}" \
+      --output-dir "$out/$protocol/epoch_5"
+  done
+  printf 'stage=completed\nexit_code=0\nfinished=%s\n' "$(date -Is)" > "$out/exit_status.txt"
+  echo "[D_DONE] $head $out"
+  out=
+done
+stage=completed
+echo "$stage" > "$SUITE/current"

@@ -449,6 +449,7 @@ class VisualSelectionOffsetModel(nn.Module):
         blocks = []
         diagnostics: dict[str, torch.Tensor] = {}
         scales = self.cosine_scales() if hasattr(self, "map_logit_scales") else None
+        raw_summaries = {}
         for li, layer in enumerate(layers):
             h_all = features[layer]
             if h_all.shape[0] != sum(patches):
@@ -485,12 +486,21 @@ class VisualSelectionOffsetModel(nn.Module):
                 entropies.append(-(patch_prob * patch_prob.clamp_min(1e-12).log()).sum() / math.log(patch_prob.numel()))
                 top_mass.append(merged_prob.max())
             z = torch.stack(summaries)
+            if hasattr(self, "write_head"):
+                for prev, raw in raw_summaries.items():
+                    diagnostics[f"summary_cos_{prev}_{layer}"] = torch.nn.functional.cosine_similarity(
+                        raw, z.detach().float(), dim=-1
+                    ).mean()
+                raw_summaries[layer] = z.detach().float()
             if probe is not None:
                 probe[f"map{layer}"] = [
                     p.detach().float().cpu().clone() for p in merged_maps
                 ]
                 probe[f"summary{layer}"] = z.detach().float().cpu().clone()
-            block = self.value_blocks[li](self.value_norms[li](z)) * beta[:, li, None]
+            if getattr(self, "write_head", None) in ("d1", "d3"):
+                block = self.value_norms[li](z)
+            else:
+                block = self.value_blocks[li](self.value_norms[li](z)) * beta[:, li, None]
             blocks.append(block)
             diagnostics[f"map{layer}_entropy_norm"] = torch.stack(entropies).mean().detach()
             diagnostics[f"map{layer}_top_mass"] = torch.stack(top_mass).mean().detach()
@@ -498,6 +508,8 @@ class VisualSelectionOffsetModel(nn.Module):
                 diagnostics[f"map{layer}_k_norm"] = torch.stack(key_norms).mean()
             diagnostics[f"layer{layer}_weight"] = beta[:, li].mean().detach()
             diagnostics[f"layer{layer}_summary_rms"] = z.square().mean().sqrt().detach()
+        if getattr(self, "write_head", None) in ("d1", "d3"):
+            return self.value_blocks(blocks, beta, diagnostics), diagnostics
         return torch.cat(blocks, dim=-1), diagnostics
 
     @contextmanager

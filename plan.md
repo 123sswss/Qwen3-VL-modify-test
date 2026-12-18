@@ -915,3 +915,11 @@ D1 完成默认继续。用户通知后结合结果决定是否提前停止。�
 ## 2026-12-18 F1/F2 同图异问快筛，待用户启动
 
 `bash run_pathvqa_question_audit.sh` 使用阶段一 V1 seed44/data42 epoch5，短答指令 PathVQA Validation，raw 贪心 32 tokens。随机种子 42 从有不同问题的图片中抽 96 张，保留图内全部题，每题随机配同图另一不同文本，三组交换共用该配对。F1 保存三层合并前后空间概率，比较文本摘要、Query、中心化 logits、地图、读取摘要和写入偏移。F2 保持原问题输入，分别交换三个 Query、层门控和两者，与当次正常预测配对。按题计权，按图片聚类 bootstrap 5000 次，题型分组仅探索。输出 `pathvqa/outputs/阶段一/question_audit_v1_seed44_epoch5_96/`，按图续跑。不训练、不跑 Test、不自动关机。
+
+## 2026-12-18 PathVQA F1/F2 同图换问快筛完成
+
+用户已完成 F1/F2 四组。详见实验台账，未安排新训练。
+
+## 2026-12-18 四种 Value 诊断，待用户启动
+
+`bash run_pathvqa_value_sources.sh`。冻结阶段一 V1 seed44/data42 epoch5，复用 F1 的 PathVQA Validation 96 图、673 对定向换问和原始概率图。每图一次视觉前向，保留 Visual18，首题重算三层合并概率校验。最终 merger、各层 DeepStack 使用格子概率，原始及去均值 Patch 使用细粒度概率。输出位置平均余弦、中心化参与率有效秩、摘要余弦、差范数及相对变化、差范数除以空间 RMS 向量长度、相对同 L2 范数各向同性零和权重差的 RMS 增益。原始 Patch 另测格内均分权重后的差向量改变量，除以原差范数，允许大于 1。验证中心化不改变差向量。几何量按图、换问量按题汇总中位数。输出 `pathvqa/outputs/阶段一/value_sources_v1_seed44_epoch5_96/`，按图续跑，无生成、训练、Test 或关机。

@@ -907,3 +907,11 @@ D1 完成默认继续。用户通知后结合结果决定是否提前停止。�
 ## 2026-12-18 待运行 PathVQA 共享 Value 诊断
 
 `bash run_pathvqa_value_audit.sh`，用户启动，固定阶段一 V1、C1、D1、D2 的 seed44/data42 第五轮检查点，按此顺序使用带短答指令的完整 Validation（6259 题，832 图）。每题仅在三路 Value 的 LN 输入处干预，正常 z、全局 g、纯增量 z−g、增强 2z−g，raw 贪心最多 32 tokens。统计三路增量范数比、去均值前后跨层和同图异问余弦、P20 偏移与逐题准确率。同图异问按问题对计权，零向量余弦缺失。输出 `pathvqa/outputs/阶段一/value_audit_seed44_epoch5/`，按完整图像断点续跑，冻结权重，不训练、不跑 Test、不自动关机。
+
+## 2026-12-18 PathVQA 共享 Value 诊断完成
+
+`value_audit_seed44_epoch5` 四组冻结权重的 16 个评估条件全部完成。配对统计与 V1 归档差异见实验台账。暂无新训练。
+
+## 2026-12-18 F1/F2 同图异问快筛，待用户启动
+
+`bash run_pathvqa_question_audit.sh` 使用阶段一 V1 seed44/data42 epoch5，短答指令 PathVQA Validation，raw 贪心 32 tokens。随机种子 42 从有不同问题的图片中抽 96 张，保留图内全部题，每题随机配同图另一不同文本，三组交换共用该配对。F1 保存三层合并前后空间概率，比较文本摘要、Query、中心化 logits、地图、读取摘要和写入偏移。F2 保持原问题输入，分别交换三个 Query、层门控和两者，与当次正常预测配对。按题计权，按图片聚类 bootstrap 5000 次，题型分组仅探索。输出 `pathvqa/outputs/阶段一/question_audit_v1_seed44_epoch5_96/`，按图续跑。不训练、不跑 Test、不自动关机。

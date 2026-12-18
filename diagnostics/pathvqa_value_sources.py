@@ -68,7 +68,7 @@ def compare(rows, features, deep):
 
 
 @torch.inference_mode()
-def capture(interface, image, rows):
+def capture(interface, image, rows, analyze=compare):
     from pathvqa.pathvqa_official_eval import build_prompt
     model = interface.model
     visual = model.base_model.model.visual
@@ -99,7 +99,7 @@ def capture(interface, image, rows):
                   and features[l].shape[1] == 1024, "unexpected feature dimensions")
             torch.testing.assert_close(probe[f"map{l}"][0].flatten(),
                                        torch.tensor(rows[0]["maps"][f"map{l}"]), atol=1e-5, rtol=1e-4)
-        return compare(rows, features, deep)
+        return analyze(rows, features, deep)
     finally:
         for h in handles:
             h.remove()
@@ -121,7 +121,7 @@ def summarize(groups):
     return result
 
 
-def main():
+def run_audit(out, label, analyze, aggregate):
     from pathvqa.data_pipeline import PathVQAParquetStore
     from pathvqa.pathvqa_official_eval import image_fingerprint
     from slake.visual_selection_prefix_interface import VisualSelectionPrefixInterface
@@ -133,7 +133,7 @@ def main():
     binding = dict(commit=subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip(),
                    source=sha(SOURCE/"binding.json"),run=info,
                    maps={k:sha(SOURCE/(k+".json")) for k in batches})
-    meta = OUT/"binding.json"
+    meta = out/"binding.json"
     if meta.exists():
         check(read(meta) == binding, "resume binding changed")
     else:
@@ -148,27 +148,31 @@ def main():
             check(r["question_id"] == entries[i]["question_id"] == store.samples[i]["question_id"]
                   and r["question"] == entries[i]["question"] and r["donor_id"] == entries[j]["question_id"]
                   and r["image_id"] == entries[i]["image_id"] == entries[j]["image_id"] == key, "pair mismatch")
-        path = OUT/(key+".json")
+        path = out/(key+".json")
         if not path.exists():
             if interface is None:
                 interface = VisualSelectionPrefixInterface(info["checkpoint"],info["model"])
             image = store.load_image(store.samples[pairs[0][0]])
             try:
                 check(image_fingerprint(image) == key, "image mismatch")
-                save(path,capture(interface,image,rows))
+                save(path,capture(interface,image,rows,analyze))
             finally:
                 image.close()
         group = read(path)
         check(group["ids"] == [r["question_id"] for r in rows] and
               group["donors"] == [r["donor_id"] for r in rows], "resume mismatch")
         groups.append(group)
-        print(f"[VALUE_SOURCES] {n}/96")
-    result = summarize(groups)
-    save(OUT/"summary.json",result)
+        print(f"[{label}] {n}/96")
+    result = aggregate(groups)
+    save(out/"summary.json",result)
     for l,sources in result.items():
         for name,stats in sources.items():
-            print(l,name,stats["pair_medians"])
-    print("[VALUE_SOURCES_DONE]",OUT.resolve())
+            print(l,name,"rank",stats["image_medians"]["participation_rank"],stats["pair_medians"])
+    print(f"[{label}_DONE]",out.resolve())
+
+
+def main():
+    run_audit(OUT, "VALUE_SOURCES", compare, summarize)
 
 
 if __name__ == "__main__":

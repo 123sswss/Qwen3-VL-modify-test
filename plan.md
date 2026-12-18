@@ -923,3 +923,11 @@ D1 完成默认继续。用户通知后结合结果决定是否提前停止。�
 ## 2026-12-18 四种 Value 诊断，待用户启动
 
 `bash run_pathvqa_value_sources.sh`。冻结阶段一 V1 seed44/data42 epoch5，复用 F1 的 PathVQA Validation 96 图、673 对定向换问和原始概率图。每图一次视觉前向，保留 Visual18，首题重算三层合并概率校验。最终 merger、各层 DeepStack 使用格子概率，原始及去均值 Patch 使用细粒度概率。输出位置平均余弦、中心化参与率有效秩、摘要余弦、差范数及相对变化、差范数除以空间 RMS 向量长度、相对同 L2 范数各向同性零和权重差的 RMS 增益。原始 Patch 另测格内均分权重后的差向量改变量，除以原差范数，允许大于 1。验证中心化不改变差向量。几何量按图、换问量按题汇总中位数。输出 `pathvqa/outputs/阶段一/value_sources_v1_seed44_epoch5_96/`，按图续跑，无生成、训练、Test 或关机。
+
+## 2026-12-18 PathVQA 四种 Value 冻结诊断完成
+
+`value_sources_v1_seed44_epoch5_96` 已完成，逐图复算见实验台账。暂未安排新训练。
+
+## 2026-12-18 Patch 归一化与低秩诊断，待用户启动
+
+`bash run_pathvqa_patch_norm.sh`。冻结阶段一 V1 seed44/data42 epoch5，复用 F1 Validation 96 图、673 对和三层细粒度概率。每图一次视觉前向，CPU float64 分析。比较 5/11/17 原始 Patch、逐位置无仿射 LayerNorm、L2、无仿射 RMSNorm、每图去空间中心化 PC1 并保留均值。LN/RMS eps=1e-6。记录范数、中心化参与率秩、前 1/2/5/10 主成分累计能量及固定地图换问指标。原始特征另测最高范数单点、最高 1% 和等量随机位置剔除，最高方差单通道和前 1% 通道剔除，PC1 能量与换问差能量、跨图轴对齐。输出 `pathvqa/outputs/阶段一/patch_norm_v1_seed44_epoch5_96/`，按图续跑，无训练、答案生成、Test 或关机。

@@ -4695,3 +4695,373 @@ V1 历史 3755/6259，本次 3761/6259，239 条不一致涉及 166 图，其中
  }
 }
 ```
+
+## 2026-12-18 PathVQA 四种 Value 冻结诊断完成
+
+`value_sources_v1_seed44_epoch5_96`，阶段一 V1 seed44/data42 epoch5，Validation 96 图 673 对。按空间 RMS 向量长度校正后，同图换问摘要差相对 final 的逐图配对中位比，5/11/17 层 DeepStack 为 0.7729/0.7644/0.9266，原始 Patch 为 1.4960/0.5494/0.8028。第 5 层 Patch 在 88/96 图超过 final，值得优先验证单层替换。去均值保持差向量。仅测表征，无生成、准确率或训练收益结论。
+
+用户执行 bash run_pathvqa_value_sources.sh，exit_code=0，提交 3ec0a57bf47c46eb5f42fc0416fd2c86f5b15abd。输出 /root/autodl-tmp/Qwen3-VL-modify-test/pathvqa/outputs/阶段一/value_sources_v1_seed44_epoch5_96，binding.json、summary.json、96 份逐图记录。校验权重、配置、归档、F1 binding 与全部地图文件 SHA256、问题和 donor ID，并由逐图文件复算全部汇总一致。固定 F1 输入、Visual18 和换问地图，每图首题校验合并地图。final/DeepStack 使用 2×2 聚合权重，Patch 和去均值 Patch 使用细粒度权重。不同空间分辨率和来源同时变化。
+
+geometry 按图、pairs 按题取中位数。参与率秩基于空间中心化协方差，位置余弦为各异位置对平均。relative 为差范数除以原摘要范数，spatial_fraction 为差范数除以各位置去均值向量的 RMS 长度，gain 为差范数除以同 L2 范数各向同性零和权重差下的预期 RMS。within_cell_relative 为格内均分前后换问差向量的改变量范数除以原差范数，可大于1。
+```json
+{
+ "5": {
+  "final": {
+   "image_medians": {
+    "positions": 400,
+    "width": 2560,
+    "spatial_rms": 0.5438245832920074,
+    "participation_rank": 13.575663089752197,
+    "mean_pair_cos": 0.46831198036670685
+   },
+   "pair_medians": {
+    "cos": 0.9972435235977173,
+    "delta_l2": 1.7980027198791504,
+    "relative": 0.08497785776853561,
+    "spatial_fraction": 0.06542813777923584,
+    "gain": 1.6615651845932007
+   }
+  },
+  "deepstack": {
+   "image_medians": {
+    "positions": 400,
+    "width": 2560,
+    "spatial_rms": 0.2540656328201294,
+    "participation_rank": 16.966014862060547,
+    "mean_pair_cos": 0.3941892087459564
+   },
+   "pair_medians": {
+    "cos": 0.9915027022361755,
+    "delta_l2": 0.6605326533317566,
+    "relative": 0.14163362979888916,
+    "spatial_fraction": 0.052233245223760605,
+    "gain": 1.3865818977355957
+   }
+  },
+  "patch": {
+   "image_medians": {
+    "positions": 1600,
+    "width": 1024,
+    "spatial_rms": 0.3164941966533661,
+    "participation_rank": 23.938493728637695,
+    "mean_pair_cos": 0.42693884670734406
+   },
+   "pair_medians": {
+    "cos": 0.9948911666870117,
+    "delta_l2": 0.9940024614334106,
+    "relative": 0.10465268045663834,
+    "spatial_fraction": 0.09817319363355637,
+    "gain": 3.066082239151001
+   }
+  },
+  "centered_patch": {
+   "image_medians": {
+    "positions": 1600,
+    "width": 1024,
+    "spatial_rms": 0.3164941966533661,
+    "participation_rank": 23.938493728637695,
+    "mean_pair_cos": 0.000055738837545504794,
+    "delta_error": 0.0000016274518657155568
+   },
+   "pair_medians": {
+    "cos": 0.9115394353866577,
+    "delta_l2": 0.994002640247345,
+    "relative": 0.5318148732185364,
+    "spatial_fraction": 0.09817319363355637,
+    "gain": 3.066082239151001,
+    "within_cell_relative": 0.40422749519348145
+   }
+  }
+ },
+ "11": {
+  "final": {
+   "image_medians": {
+    "positions": 400,
+    "width": 2560,
+    "spatial_rms": 0.5438245832920074,
+    "participation_rank": 13.575663089752197,
+    "mean_pair_cos": 0.46831198036670685
+   },
+   "pair_medians": {
+    "cos": 0.9984122514724731,
+    "delta_l2": 1.552448034286499,
+    "relative": 0.06409502774477005,
+    "spatial_fraction": 0.05413166061043739,
+    "gain": 1.8871487379074097
+   }
+  },
+  "deepstack": {
+   "image_medians": {
+    "positions": 400,
+    "width": 2560,
+    "spatial_rms": 0.30722829699516296,
+    "participation_rank": 16.590473175048828,
+    "mean_pair_cos": 0.15506813675165176
+   },
+   "pair_medians": {
+    "cos": 0.9955235123634338,
+    "delta_l2": 0.6269415020942688,
+    "relative": 0.10668690502643585,
+    "spatial_fraction": 0.03924061357975006,
+    "gain": 1.3542084693908691
+   }
+  },
+  "patch": {
+   "image_medians": {
+    "positions": 1600,
+    "width": 1024,
+    "spatial_rms": 1.0659423470497131,
+    "participation_rank": 1.2401027083396912,
+    "mean_pair_cos": 0.4125565439462662
+   },
+   "pair_medians": {
+    "cos": 0.995319664478302,
+    "delta_l2": 0.9560887813568115,
+    "relative": 0.1024724617600441,
+    "spatial_fraction": 0.028077591210603714,
+    "gain": 1.3702884912490845
+   }
+  },
+  "centered_patch": {
+   "image_medians": {
+    "positions": 1600,
+    "width": 1024,
+    "spatial_rms": 1.0659423470497131,
+    "participation_rank": 1.2401027083396912,
+    "mean_pair_cos": 0.10824782028794289,
+    "delta_error": 0.0000016664243389641342
+   },
+   "pair_medians": {
+    "cos": 0.9763567447662354,
+    "delta_l2": 0.9560889601707458,
+    "relative": 0.3564590811729431,
+    "spatial_fraction": 0.028077594935894012,
+    "gain": 1.3702881336212158,
+    "within_cell_relative": 0.6027031540870667
+   }
+  }
+ },
+ "17": {
+  "final": {
+   "image_medians": {
+    "positions": 400,
+    "width": 2560,
+    "spatial_rms": 0.5438245832920074,
+    "participation_rank": 13.575663089752197,
+    "mean_pair_cos": 0.46831198036670685
+   },
+   "pair_medians": {
+    "cos": 0.9976130127906799,
+    "delta_l2": 1.8075284957885742,
+    "relative": 0.07715725898742676,
+    "spatial_fraction": 0.06747160851955414,
+    "gain": 2.3521010875701904
+   }
+  },
+  "deepstack": {
+   "image_medians": {
+    "positions": 400,
+    "width": 2560,
+    "spatial_rms": 0.2854042500257492,
+    "participation_rank": 17.439851760864258,
+    "mean_pair_cos": 0.3530929833650589
+   },
+   "pair_medians": {
+    "cos": 0.9972174167633057,
+    "delta_l2": 0.889983057975769,
+    "relative": 0.0846099779009819,
+    "spatial_fraction": 0.06370434910058975,
+    "gain": 2.1774368286132812
+   }
+  },
+  "patch": {
+   "image_medians": {
+    "positions": 1600,
+    "width": 1024,
+    "spatial_rms": 1.4074572920799255,
+    "participation_rank": 1.8573796153068542,
+    "mean_pair_cos": 0.488053560256958
+   },
+   "pair_medians": {
+    "cos": 0.9958962798118591,
+    "delta_l2": 2.388946056365967,
+    "relative": 0.09484133869409561,
+    "spatial_fraction": 0.05149194225668907,
+    "gain": 2.1894047260284424
+   }
+  },
+  "centered_patch": {
+   "image_medians": {
+    "positions": 1600,
+    "width": 1024,
+    "spatial_rms": 1.4074572920799255,
+    "participation_rank": 1.8573796153068542,
+    "mean_pair_cos": 0.04790344834327698,
+    "delta_error": 0.000004218659569232841
+   },
+   "pair_medians": {
+    "cos": 0.9859377145767212,
+    "delta_l2": 2.388946056365967,
+    "relative": 0.19176119565963745,
+    "spatial_fraction": 0.051491908729076385,
+    "gain": 2.189405679702759,
+    "within_cell_relative": 0.6299471259117126
+   }
+  }
+ }
+}
+```
+
+补充统计。逐题算候选/final 比值，再图内取中位数，最后图间取中位数。数组依次为估计、按图等权 bootstrap 10000 次 seed42 百分位95%下限和上限、大于1的图数。within 为格内均分指标本身。rank_q 为原始 Patch 各图参与率秩 P10/P90，max_err 为中心化前后差向量最大误差。探索性分析，固定配对和权重，未多重校正。
+```json
+{
+ "5": {
+  "deepstack_spatial_fraction": [
+   0.7729,
+   0.6854,
+   0.8516,
+   28
+  ],
+  "deepstack_gain": [
+   0.7729,
+   0.6854,
+   0.8516,
+   28
+  ],
+  "deepstack_relative": [
+   1.7595,
+   1.6397,
+   1.8995,
+   89
+  ],
+  "patch_spatial_fraction": [
+   1.496,
+   1.4131,
+   1.6198,
+   88
+  ],
+  "patch_gain": [
+   1.9302,
+   1.7947,
+   2.0763,
+   91
+  ],
+  "patch_relative": [
+   1.3291,
+   1.2123,
+   1.445,
+   79
+  ],
+  "max_err": 0.0000044497865019366145,
+  "rank_q": [
+   7.281,
+   55.154
+  ],
+  "within": [
+   0.4423,
+   0.3993,
+   0.4846,
+   0
+  ]
+ },
+ "11": {
+  "deepstack_spatial_fraction": [
+   0.7644,
+   0.7381,
+   0.8028,
+   11
+  ],
+  "deepstack_gain": [
+   0.7644,
+   0.7381,
+   0.8028,
+   11
+  ],
+  "deepstack_relative": [
+   1.6194,
+   1.5461,
+   1.6753,
+   96
+  ],
+  "patch_spatial_fraction": [
+   0.5494,
+   0.5294,
+   0.6011,
+   8
+  ],
+  "patch_gain": [
+   0.6974,
+   0.6649,
+   0.75,
+   15
+  ],
+  "patch_relative": [
+   1.6457,
+   1.493,
+   1.7232,
+   86
+  ],
+  "max_err": 0.0000027985277029074496,
+  "rank_q": [
+   1.194,
+   1.303
+  ],
+  "within": [
+   0.6113,
+   0.5633,
+   0.654,
+   7
+  ]
+ },
+ "17": {
+  "deepstack_spatial_fraction": [
+   0.9266,
+   0.902,
+   0.9664,
+   27
+  ],
+  "deepstack_gain": [
+   0.9266,
+   0.902,
+   0.9664,
+   27
+  ],
+  "deepstack_relative": [
+   1.0584,
+   1.0179,
+   1.0962,
+   62
+  ],
+  "patch_spatial_fraction": [
+   0.8028,
+   0.7598,
+   0.8441,
+   13
+  ],
+  "patch_gain": [
+   0.8994,
+   0.8622,
+   0.9449,
+   30
+  ],
+  "patch_relative": [
+   1.2295,
+   1.1961,
+   1.2756,
+   83
+  ],
+  "max_err": 0.000008731255547900219,
+  "rank_q": [
+   1.742,
+   2.121
+  ],
+  "within": [
+   0.6086,
+   0.5767,
+   0.6354,
+   1
+  ]
+ },
+ "commit": "3ec0a57bf47c46eb5f42fc0416fd2c86f5b15abd"
+}
+```

@@ -26,7 +26,7 @@ from pathvqa.pathvqa_official_eval import build_prompt
 from RSVQA.data_pipeline import RSVQADataCollator, RSVQALRDataset
 from slake.data_pipeline import SLAKEDataCollator, SLAKEDataset
 from slake.visual_selection_offset import VisualSelectionOffsetModel
-from slake.visual_selection_prefix import EXPECTED_TRAINABLE, VisualSelectionPrefixModel
+from slake.visual_selection_prefix import EXPECTED_TRAINABLE, VisualSelectionPrefixModel, VALUE_TOTALS
 from slake.visual_selection_write_heads import TOTALS, install_head
 from slake.visual_selection_prefix_v20 import VisualSelectionPrefixV20Model
 from slake.visual_selection_prefix_ablation import ABLATION_CLASSES, EXPECTED_TOTALS
@@ -202,7 +202,7 @@ class V1AuditCallback(TrainerCallback):
                 for p in group["params"] if p.grad is not None
             ))
         if int(state.global_step) % 20 == 0:
-            if hasattr(model, "write_head") and (self.output_dir.parent / "STOP").exists():
+            if (hasattr(model, "write_head") or hasattr(model, "value_variant")) and (self.output_dir.parent / "STOP").exists():
                 print("[D_STOP] suite stop requested", flush=True)
                 raise SystemExit(130)
             if "map_logit_scales" in groups:
@@ -615,12 +615,16 @@ def main() -> int:
     parser.add_argument("--cosine-qk", action="store_true",
                         help="PathVQA split18: cosine patch scores with one learned scale per layer")
     parser.add_argument("--write-head", choices=tuple(TOTALS))
+    parser.add_argument("--value-variant", choices=tuple(VALUE_TOTALS))
     heads = parser.add_mutually_exclusive_group()
     heads.add_argument("--read-write-learning-rate", type=float, choices=(1e-4, 3e-4), default=1e-4,
                        help="Shared base LR for value_blocks and prefix_output")
     heads.add_argument("--head-learning-rates", type=float, nargs=2, metavar=("READ", "WRITE"),
                        choices=(1e-4, 3e-4), help="Separate value_blocks and prefix_output base LRs")
     args = parser.parse_args()
+    if args.value_variant and (args.write_head or args.cosine_qk or not args.answer_90_10
+                               or args.head_learning_rates or args.read_write_learning_rate != 3e-4):
+        parser.error("E variants require stage-one 90/10, original attention and shared LR 3e-4")
     if args.write_head and (args.cosine_qk or not args.answer_90_10 or
                             args.head_learning_rates or args.read_write_learning_rate != 3e-4):
         parser.error("D heads require stage-one 90/10, original attention and shared LR 3e-4")
@@ -660,7 +664,8 @@ def main() -> int:
         "accelerate": importlib.metadata.version("accelerate"),
         "correct_loss_accumulation": args.correct_loss_accumulation,
         "cosine_qk": args.cosine_qk,
-        "write_head": args.write_head,
+        "write_head": "d2" if args.value_variant == "e0b" else args.write_head,
+        "value_variant": args.value_variant,
         "loss_policy": loss_policy,
         "epochs": args.epochs,
         "save_epochs": save_epochs,
@@ -689,6 +694,8 @@ def main() -> int:
     )
     if args.write_head:
         install_head(model, args.write_head)
+    if args.value_variant:
+        model.install_value_variant(args.value_variant)
     counts = model._audit_parameters()
     expected_trainable = {
         "split18": TOTALS.get(args.write_head, EXPECTED_TRAINABLE + (3 if args.cosine_qk else 0)),
@@ -700,6 +707,8 @@ def main() -> int:
         "deep20_split_lr_l16_23": EXPECTED_TRAINABLE_DEEP20_SPLIT_LR,
         **EXPECTED_TOTALS,
     }[args.visual_prompt_mode]
+    if args.value_variant:
+        expected_trainable = VALUE_TOTALS[args.value_variant]
     if sum(counts.values()) != expected_trainable:
         raise RuntimeError("V1 parameter total changed")
     if args.dataset == "pathvqa":

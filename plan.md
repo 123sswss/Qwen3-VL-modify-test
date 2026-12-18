@@ -931,3 +931,11 @@ D1 完成默认继续。用户通知后结合结果决定是否提前停止。�
 ## 2026-12-18 Patch 归一化与低秩诊断，待用户启动
 
 `bash run_pathvqa_patch_norm.sh`。冻结阶段一 V1 seed44/data42 epoch5，复用 F1 Validation 96 图、673 对和三层细粒度概率。每图一次视觉前向，CPU float64 分析。比较 5/11/17 原始 Patch、逐位置无仿射 LayerNorm、L2、无仿射 RMSNorm、每图去空间中心化 PC1 并保留均值。LN/RMS eps=1e-6。记录范数、中心化参与率秩、前 1/2/5/10 主成分累计能量及固定地图换问指标。原始特征另测最高范数单点、最高 1% 和等量随机位置剔除，最高方差单通道和前 1% 通道剔除，PC1 能量与换问差能量、跨图轴对齐。输出 `pathvqa/outputs/阶段一/patch_norm_v1_seed44_epoch5_96/`，按图续跑，无训练、答案生成、Test 或关机。
+
+## 2026-12-18 PathVQA Patch 归一化诊断完成
+
+`patch_norm_v1_seed44_epoch5_96` 已完成，诊断结果见实验台账。暂未安排新训练。
+
+## 2026-12-18 E0-A → E0-B → E4-B 单次串行训练与自动关机
+
+用户明确授权本批次 GPU 训练、评估和自动关机。`bash run_stage1_e_pathvqa.sh --shutdown`，输出 `pathvqa/outputs/阶段一/E/<时间戳_PID>/{e0a,e0b,e4b}`。PathVQA seed44/data42，阶段一答案 90/10，读写 LR 3e-4，batch2 累积16，五轮留 3/4/5，固定 epoch5 完整 Validation 含短答指令及无指令，贪心 raw 32 tokens。E0-A 对 V1、E0-B 对 D2 仅增加最终 Value 逐位置无仿射 LN (eps=1e-6)。E4-B 对 E0-A 切换至各层原始 Patch 逐位置无仿射 LN、合并前概率、1024 维摘要 LN 与 64 维投影。参数依次 1864963、1877475、1560835。完成或失败记录退出状态并关机，手动 STOP 保留机器。未安排 Test。

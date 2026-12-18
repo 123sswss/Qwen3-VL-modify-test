@@ -446,6 +446,9 @@ class VisualSelectionOffsetModel(nn.Module):
             features["value"].to(device=question.device, dtype=torch.float32),
             value_counts, dim=0,
         )
+        variant = getattr(self, "value_variant", None)
+        if variant in ("e0a", "e0b"):
+            values = [torch.nn.functional.layer_norm(v, (2560,), eps=1e-6) for v in values]
         blocks = []
         diagnostics: dict[str, torch.Tensor] = {}
         scales = self.cosine_scales() if hasattr(self, "map_logit_scales") else None
@@ -480,7 +483,11 @@ class VisualSelectionOffsetModel(nn.Module):
                     merged_prob.sum(), merged_prob.new_tensor(1.0), atol=1e-4
                 ):
                     raise RuntimeError("V0 patch-to-Value map lost probability or image alignment")
-                summaries.append((merged_prob[:, None] * value).sum(dim=0))
+                if variant == "e4b":
+                    patch_value = torch.nn.functional.layer_norm(h, (1024,), eps=1e-6)
+                    summaries.append((patch_prob[:, None] * patch_value).sum(dim=0))
+                else:
+                    summaries.append((merged_prob[:, None] * value).sum(dim=0))
                 if probe is not None:
                     merged_maps.append(merged_prob)
                 entropies.append(-(patch_prob * patch_prob.clamp_min(1e-12).log()).sum() / math.log(patch_prob.numel()))

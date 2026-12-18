@@ -5065,3 +5065,415 @@ geometry 按图、pairs 按题取中位数。参与率秩基于空间中心化�
  "commit": "3ec0a57bf47c46eb5f42fc0416fd2c86f5b15abd"
 }
 ```
+
+## 2026-12-18 PathVQA Patch 归一化诊断完成
+
+`patch_norm_v1_seed44_epoch5_96`，阶段一 V1 seed44/data42 epoch5，Validation 96 图 673 对。Layer 11/17 的峰值方差通道均为零基索引 62（各 96/96），高范数前 1% 位置重合率中位数 100%。逐 Patch LN 后参与率秩 1.24→29.01、1.86→19.45。按空间 RMS 校正的换问变化相对 raw 提升到 2.43、1.93 倍，按原摘要范数校正的变化接近持平。冻结表征诊断，未生成答案，准确率未测。
+
+用户运行 bash run_pathvqa_patch_norm.sh，exit_code=0，提交 f650377637aabf81486c17c243f1221c4850a095，输出 /root/autodl-tmp/Qwen3-VL-modify-test/pathvqa/outputs/阶段一/patch_norm_v1_seed44_epoch5_96。SHA256 核验 V1 权重、配置、归档、F1 binding、96 份地图，核对全部问题及 donor ID，逐图复算汇总和跨图轴余弦。与上一轮 Value 对齐 ID 和 raw spatial_fraction。冻结 Visual18，每图一次视觉前向，CPU float64。逐位置无仿射 LN/RMSNorm eps=1e-6，L2 单位化，去 PC1 保留空间均值。参与率秩及主成分均基于空间中心化，几何按图、换问按题取中位数。rank_drop 为删除后重算的秩，随机删去等量位置用 seed42。top_norm 为按原始位置范数前 1% 向上取整；pc1_delta_fraction 为换问差向量在 PC1 上的能量占比。空间校正分母为去均值位置向量 RMS 长度，relative 分母为该问题自身摘要范数。
+```json
+{
+ "5": {
+  "raw": {
+   "image_medians": {
+    "positions": 1600,
+    "width": 1024,
+    "spatial_rms": 0.316494191,
+    "participation_rank": 23.9384945,
+    "mean_pair_cos": 0.426938853,
+    "pc1_cumulative": 0.160897415,
+    "pc2_cumulative": 0.225449805,
+    "pc5_cumulative": 0.338848194,
+    "pc10_cumulative": 0.437762576,
+    "norm_max": 34.5539683,
+    "norm_median": 13.2276368,
+    "norm_max_over_median": 2.60991862,
+    "top_norm_energy": 0.0394357146,
+    "top_norm_pc1_share": 0.0195195379,
+    "top_pc1_share": 0.0565919081,
+    "peak_pc1_share": 0.0045909436,
+    "pc1_mean_alignment": 0.349283346,
+    "max_channel_share": 0.0281664621,
+    "top10_channel_share": 0.138048333,
+    "rank_drop_max": 23.7939708,
+    "rank_drop_top1pct": 23.3198921,
+    "rank_drop_random": 23.9003721,
+    "rank_drop_peak_channel": 24.7672508,
+    "rank_drop_top1pct_channels": 27.8214922
+   },
+   "pair_medians": {
+    "cos": 0.994891154,
+    "delta_l2": 0.994002705,
+    "relative": 0.104652688,
+    "spatial_fraction": 0.0981732059,
+    "gain": 3.06608229,
+    "top_norm_attention": 0.00462170807,
+    "pc1_delta_fraction": 0.218383291
+   },
+   "cross_image_abs_pc1_cos_median": 0.59657669
+  },
+  "layernorm": {
+   "image_medians": {
+    "positions": 1600,
+    "width": 1024,
+    "spatial_rms": 0.816246615,
+    "participation_rank": 43.0633319,
+    "mean_pair_cos": 0.333213482,
+    "pc1_cumulative": 0.0932139805,
+    "pc2_cumulative": 0.157044258,
+    "pc5_cumulative": 0.271312135,
+    "pc10_cumulative": 0.380288406,
+    "norm_max": 31.9999856,
+    "norm_median": 31.999875,
+    "norm_max_over_median": 1.00000345
+   },
+   "pair_medians": {
+    "cos": 0.993189746,
+    "delta_l2": 2.3465016,
+    "relative": 0.119572019,
+    "spatial_fraction": 0.0889794264,
+    "gain": 3.04814831
+   }
+  },
+  "l2": {
+   "image_medians": {
+    "positions": 1600,
+    "width": 1024,
+    "spatial_rms": 0.0236455181,
+    "participation_rank": 26.5843143,
+    "mean_pair_cos": 0.426938853,
+    "pc1_cumulative": 0.157780003,
+    "pc2_cumulative": 0.223881806,
+    "pc5_cumulative": 0.32573155,
+    "pc10_cumulative": 0.423582523,
+    "norm_max": 1,
+    "norm_median": 1,
+    "norm_max_over_median": 1
+   },
+   "pair_medians": {
+    "cos": 0.995038058,
+    "delta_l2": 0.0721105629,
+    "relative": 0.10245634,
+    "spatial_fraction": 0.0964777503,
+    "gain": 2.9941814
+   }
+  },
+  "rmsnorm": {
+   "image_medians": {
+    "positions": 1600,
+    "width": 1024,
+    "spatial_rms": 0.756654369,
+    "participation_rank": 26.5843079,
+    "mean_pair_cos": 0.426938853,
+    "pc1_cumulative": 0.157779964,
+    "pc2_cumulative": 0.223881907,
+    "pc5_cumulative": 0.325731567,
+    "pc10_cumulative": 0.423582544,
+    "norm_max": 31.9999863,
+    "norm_median": 31.9999064,
+    "norm_max_over_median": 1.00000246
+   },
+   "pair_medians": {
+    "cos": 0.995038057,
+    "delta_l2": 2.30753189,
+    "relative": 0.102456343,
+    "spatial_fraction": 0.096477813,
+    "gain": 2.9941805
+   }
+  },
+  "remove_pc1": {
+   "image_medians": {
+    "positions": 1600,
+    "width": 1024,
+    "spatial_rms": 0.288829457,
+    "participation_rank": 59.1457642,
+    "mean_pair_cos": 0.491826317,
+    "pc1_cumulative": 0.0665095411,
+    "pc2_cumulative": 0.118267778,
+    "pc5_cumulative": 0.225387436,
+    "pc10_cumulative": 0.338984123,
+    "norm_max": 34.1103626,
+    "norm_median": 12.5519704,
+    "norm_max_over_median": 2.69911575
+   },
+   "pair_medians": {
+    "cos": 0.996297186,
+    "delta_l2": 0.772413317,
+    "relative": 0.0888747459,
+    "spatial_fraction": 0.0838831282,
+    "gain": 2.89332099
+   }
+  }
+ },
+ "11": {
+  "raw": {
+   "image_medians": {
+    "positions": 1600,
+    "width": 1024,
+    "spatial_rms": 1.06594242,
+    "participation_rank": 1.24010292,
+    "mean_pair_cos": 0.412556522,
+    "pc1_cumulative": 0.897709041,
+    "pc2_cumulative": 0.915876124,
+    "pc5_cumulative": 0.934576597,
+    "pc10_cumulative": 0.950154227,
+    "norm_max": 360.908638,
+    "norm_median": 14.2247666,
+    "norm_max_over_median": 25.4826249,
+    "top_norm_energy": 0.761159787,
+    "top_norm_pc1_share": 0.845551328,
+    "top_pc1_share": 0.845551328,
+    "peak_pc1_share": 0.0788145238,
+    "pc1_mean_alignment": 0.456984867,
+    "max_channel_share": 0.716963782,
+    "top10_channel_share": 0.8843347,
+    "rank_drop_max": 1.26911154,
+    "rank_drop_top1pct": 3.10021907,
+    "rank_drop_random": 1.23759863,
+    "rank_drop_peak_channel": 2.40797071,
+    "rank_drop_top1pct_channels": 12.0793557
+   },
+   "pair_medians": {
+    "cos": 0.995319596,
+    "delta_l2": 0.956088766,
+    "relative": 0.102472438,
+    "spatial_fraction": 0.0280775887,
+    "gain": 1.37028792,
+    "top_norm_attention": 0.0064657639,
+    "pc1_delta_fraction": 0.393684785
+   },
+   "cross_image_abs_pc1_cos_median": 0.999651278
+  },
+  "layernorm": {
+   "image_medians": {
+    "positions": 1600,
+    "width": 1024,
+    "spatial_rms": 0.833685254,
+    "participation_rank": 29.0121562,
+    "mean_pair_cos": 0.304528565,
+    "pc1_cumulative": 0.112694844,
+    "pc2_cumulative": 0.189290212,
+    "pc5_cumulative": 0.345288391,
+    "pc10_cumulative": 0.494113619,
+    "norm_max": 31.9999999,
+    "norm_median": 31.9998902,
+    "norm_max_over_median": 1.00000343
+   },
+   "pair_medians": {
+    "cos": 0.995362891,
+    "delta_l2": 2.02928111,
+    "relative": 0.103130939,
+    "spatial_fraction": 0.0777924755,
+    "gain": 3.08633719
+   }
+  },
+  "l2": {
+   "image_medians": {
+    "positions": 1600,
+    "width": 1024,
+    "spatial_rms": 0.0239440049,
+    "participation_rank": 23.4912519,
+    "mean_pair_cos": 0.412556522,
+    "pc1_cumulative": 0.135929972,
+    "pc2_cumulative": 0.220477997,
+    "pc5_cumulative": 0.377741394,
+    "pc10_cumulative": 0.523576117,
+    "norm_max": 1,
+    "norm_median": 1,
+    "norm_max_over_median": 1
+   },
+   "pair_medians": {
+    "cos": 0.997051505,
+    "delta_l2": 0.0560879377,
+    "relative": 0.082042155,
+    "spatial_fraction": 0.0724420944,
+    "gain": 3.0338615
+   }
+  },
+  "rmsnorm": {
+   "image_medians": {
+    "positions": 1600,
+    "width": 1024,
+    "spatial_rms": 0.766205974,
+    "participation_rank": 23.4912464,
+    "mean_pair_cos": 0.412556522,
+    "pc1_cumulative": 0.135930044,
+    "pc2_cumulative": 0.22047808,
+    "pc5_cumulative": 0.377741456,
+    "pc10_cumulative": 0.523576132,
+    "norm_max": 31.9999999,
+    "norm_median": 31.999919,
+    "norm_max_over_median": 1.00000253
+   },
+   "pair_medians": {
+    "cos": 0.997051506,
+    "delta_l2": 1.79480949,
+    "relative": 0.0820421731,
+    "spatial_fraction": 0.0724420797,
+    "gain": 3.0338601
+   }
+  },
+  "remove_pc1": {
+   "image_medians": {
+    "positions": 1600,
+    "width": 1024,
+    "spatial_rms": 0.339079771,
+    "participation_rank": 22.511214,
+    "mean_pair_cos": 0.488903403,
+    "pc1_cumulative": 0.151470344,
+    "pc2_cumulative": 0.233544145,
+    "pc5_cumulative": 0.382172096,
+    "pc10_cumulative": 0.518219604,
+    "norm_max": 22.674827,
+    "norm_median": 14.8962119,
+    "norm_max_over_median": 1.53660597
+   },
+   "pair_medians": {
+    "cos": 0.997622697,
+    "delta_l2": 0.782069992,
+    "relative": 0.0714021762,
+    "spatial_fraction": 0.0726655969,
+    "gain": 3.04694239
+   }
+  }
+ },
+ "17": {
+  "raw": {
+   "image_medians": {
+    "positions": 1600,
+    "width": 1024,
+    "spatial_rms": 1.40745729,
+    "participation_rank": 1.85737983,
+    "mean_pair_cos": 0.488053506,
+    "pc1_cumulative": 0.730817451,
+    "pc2_cumulative": 0.773098249,
+    "pc5_cumulative": 0.838936876,
+    "pc10_cumulative": 0.888794067,
+    "norm_max": 410.51054,
+    "norm_median": 31.8742537,
+    "norm_max_over_median": 12.829921,
+    "top_norm_energy": 0.567351219,
+    "top_norm_pc1_share": 0.781785599,
+    "top_pc1_share": 0.781785599,
+    "peak_pc1_share": 0.0699899318,
+    "pc1_mean_alignment": 0.395871698,
+    "max_channel_share": 0.5707921,
+    "top10_channel_share": 0.758329273,
+    "rank_drop_max": 1.93783007,
+    "rank_drop_top1pct": 6.39138056,
+    "rank_drop_random": 1.84743027,
+    "rank_drop_peak_channel": 5.62211632,
+    "rank_drop_top1pct_channels": 19.9930747
+   },
+   "pair_medians": {
+    "cos": 0.995896355,
+    "delta_l2": 2.3889462,
+    "relative": 0.0948413492,
+    "spatial_fraction": 0.0514919068,
+    "gain": 2.18940646,
+    "top_norm_attention": 0.00116940556,
+    "pc1_delta_fraction": 0.0252572576
+   },
+   "cross_image_abs_pc1_cos_median": 0.997200294
+  },
+  "layernorm": {
+   "image_medians": {
+    "positions": 1600,
+    "width": 1024,
+    "spatial_rms": 0.7322959,
+    "participation_rank": 19.4471246,
+    "mean_pair_cos": 0.463422426,
+    "pc1_cumulative": 0.156226582,
+    "pc2_cumulative": 0.250438971,
+    "pc5_cumulative": 0.430924566,
+    "pc10_cumulative": 0.581228719,
+    "norm_max": 31.9999999,
+    "norm_median": 31.9999825,
+    "norm_max_over_median": 1.00000054
+   },
+   "pair_medians": {
+    "cos": 0.995898384,
+    "delta_l2": 2.25357194,
+    "relative": 0.0935227148,
+    "spatial_fraction": 0.0991533175,
+    "gain": 4.0634893
+   }
+  },
+  "l2": {
+   "image_medians": {
+    "positions": 1600,
+    "width": 1024,
+    "spatial_rms": 0.0223385179,
+    "participation_rank": 19.0853712,
+    "mean_pair_cos": 0.488053506,
+    "pc1_cumulative": 0.154637646,
+    "pc2_cumulative": 0.250400245,
+    "pc5_cumulative": 0.438198376,
+    "pc10_cumulative": 0.589670179,
+    "norm_max": 1,
+    "norm_median": 1,
+    "norm_max_over_median": 1
+   },
+   "pair_medians": {
+    "cos": 0.995866859,
+    "delta_l2": 0.0696845749,
+    "relative": 0.0912185752,
+    "spatial_fraction": 0.101472882,
+    "gain": 4.0213247
+   }
+  },
+  "rmsnorm": {
+   "image_medians": {
+    "positions": 1600,
+    "width": 1024,
+    "spatial_rms": 0.714832193,
+    "participation_rank": 19.0853706,
+    "mean_pair_cos": 0.488053506,
+    "pc1_cumulative": 0.15463765,
+    "pc2_cumulative": 0.250400252,
+    "pc5_cumulative": 0.438198398,
+    "pc10_cumulative": 0.5896702,
+    "norm_max": 31.9999999,
+    "norm_median": 31.9999839,
+    "norm_max_over_median": 1.0000005
+   },
+   "pair_medians": {
+    "cos": 0.995866859,
+    "delta_l2": 2.22990533,
+    "relative": 0.0912185741,
+    "spatial_fraction": 0.101472878,
+    "gain": 4.0213245
+   }
+  },
+  "remove_pc1": {
+   "image_medians": {
+    "positions": 1600,
+    "width": 1024,
+    "spatial_rms": 0.728244799,
+    "participation_rank": 18.1297319,
+    "mean_pair_cos": 0.537574963,
+    "pc1_cumulative": 0.151901571,
+    "pc2_cumulative": 0.254541071,
+    "pc5_cumulative": 0.455718251,
+    "pc10_cumulative": 0.613867064,
+    "norm_max": 57.5445791,
+    "norm_median": 32.8647376,
+    "norm_max_over_median": 1.76205227
+   },
+   "pair_medians": {
+    "cos": 0.9964661,
+    "delta_l2": 2.35729242,
+    "relative": 0.08696242,
+    "spatial_fraction": 0.0971733349,
+    "gain": 3.96973527
+   }
+  }
+ }
+}
+```
+
+补充配对分析。peak_channel、peak_patch 分别为最高方差通道、PC1 能量最高位置的常见索引与图数（零基）。layernorm/rmsnorm 后缀 final 或 raw 表示 spatial_fraction 相对上一轮最终 Merger 或当前原始 Patch 比值；ln_rel 为 LN 摘要相对变化中位数。第二组 relative、cos 为 LN/raw 同指标比值。比值按题配对，图内取中位后图间取中位；数组为估计、图像等权 bootstrap 10000 次 seed42 百分位 95% 下上限、比值大于1的图片数。固定样本和权重，多指标探索未校正。overlap 为 11/17 高范数前 1% 位置交集占比 P10/50/90，peak_same 为两层 PC1 能量峰位置相同图数，axes 为同图跨层 PC1 绝对余弦中位数，axis62 为两层 PC1 在通道 62 上的载荷平方中位数。
+```json
+{"5":{"peak_channel":[[618,69],[850,15],[407,11]],"peak_patch":[[965,2],[136,2],[1300,2]],"layernorm_final":[1.4514,1.3802,1.5621,88],"layernorm_raw":[0.991,0.9696,1.0119,41],"rmsnorm_final":[1.4415,1.3722,1.5439,87],"rmsnorm_raw":[0.9823,0.9668,0.9939,34],"ln_rel":0.11957201943262771},"11":{"peak_channel":[[62,96]],"peak_patch":[[69,5],[679,2],[1460,2]],"layernorm_final":[1.3153,1.2732,1.3869,88],"layernorm_raw":[2.4312,2.3003,2.4988,96],"rmsnorm_final":[1.2966,1.2594,1.3542,87],"rmsnorm_raw":[2.4037,2.2746,2.4851,96],"ln_rel":0.10313093865316109},"17":{"peak_channel":[[62,96]],"peak_patch":[[69,5],[679,2],[1460,2]],"layernorm_final":[1.5437,1.4369,1.6013,89],"layernorm_raw":[1.926,1.8804,1.9549,96],"rmsnorm_final":[1.5444,1.4436,1.6075,90],"rmsnorm_raw":[1.935,1.8862,1.9595,96],"ln_rel":0.09352271482056604},"commit":"f650377637aabf81486c17c243f1221c4850a095"}
+{"5":{"relative":[1.2435,1.0843,1.3394,67],"cos":[0.9998,0.9983,1,28]},"11":{"relative":[0.9944,0.9536,1.0548,46],"cos":[1,1,1.0008,57]},"17":{"relative":[1.0041,0.9845,1.0262,51],"cos":[1,0.9999,1,38]},"commit":"f650377637aabf81486c17c243f1221c4850a095","overlap":[1,1,1],"peak_same":95,"axes":0.9946700915514373,"axis62":[0.7985873240542605,0.779211339120961]}
+```

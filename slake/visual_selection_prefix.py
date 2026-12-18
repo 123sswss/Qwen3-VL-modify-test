@@ -11,7 +11,7 @@ from typing import Any, Iterator
 
 import torch
 from torch import nn
-from slake.visual_selection_write_heads import TOTALS, write_shift
+from slake.visual_selection_write_heads import TOTALS, write_shift, install_head
 
 from slake.visual_selection_offset import (
     BLOCK_WIDTH, LAYERS, OUTPUT_INIT_STD, QUESTION_WIDTH,
@@ -22,6 +22,8 @@ from slake.visual_selection_offset import (
 CONFIG_NAME = "visual_selection_prefix_config.json"
 WEIGHTS_NAME = "visual_selection_prefix.pt"
 EXPECTED_TRAINABLE = 1_864_963
+VALUE_TOTALS = {"e0a": EXPECTED_TRAINABLE, "e0b": TOTALS["d2"], "e4b": 1_560_835}
+VALUE_METHODS = {f"visual_selection_prefix_p20_v1_{k}": k for k in VALUE_TOTALS}
 COSINE_QK_METHOD = "visual_selection_prefix_p20_v1_cosine_qk"
 INITIAL_LOGIT_SCALE = math.sqrt(QUESTION_WIDTH)
 MAX_LOGIT_SCALE = 100.0
@@ -131,6 +133,26 @@ class VisualSelectionPrefixModel(nn.Module):
         self._install_first_backward_hooks()
         self._audit_parameters()
 
+    def install_value_variant(self, variant):
+        if self.method_name != "visual_selection_prefix_p20_v1" or variant not in VALUE_TOTALS:
+            raise ValueError("Value variants require original split18 V1")
+        if variant == "e0b":
+            install_head(self, "d2")
+        if variant == "e4b":
+            with torch.random.fork_rng(devices=[]):
+                torch.random.default_generator.manual_seed(self.init_seed)
+                self.value_norms = nn.ModuleList(nn.LayerNorm(1024) for _ in LAYERS).to(self.p20.device)
+                self.value_blocks = nn.ModuleList(
+                    nn.Linear(1024, BLOCK_WIDTH, bias=False) for _ in LAYERS
+                ).to(self.p20.device)
+            for handle in self._first_grad_handles:
+                handle.remove()
+            self._first_grad_handles.clear()
+            self._install_first_backward_hooks()
+        self.value_variant = variant
+        self.method_name = "visual_selection_prefix_p20_v1_" + variant
+        self._audit_parameters()
+
     def cosine_scales(self) -> torch.Tensor:
         return self.map_logit_scales.float().clamp(max=math.log(MAX_LOGIT_SCALE)).exp()
 
@@ -175,6 +197,9 @@ class VisualSelectionPrefixModel(nn.Module):
         elif head == "d3":
             expected.update(layer_condition=555_907, prefix_output=412_160)
         total = TOTALS.get(head, EXPECTED_TRAINABLE + expected.get("map_logit_scales", 0))
+        if getattr(self, "value_variant", None) == "e4b":
+            expected["layer_condition"] = 203_139
+            total = VALUE_TOTALS["e4b"]
         if counts != expected or sum(counts.values()) != total:
             raise RuntimeError(f"V1 parameter budget mismatch: {counts}")
         if any(p.requires_grad for p in self.base_model.parameters()):
@@ -335,6 +360,9 @@ class VisualSelectionPrefixModel(nn.Module):
         }
         if self.method_name == COSINE_QK_METHOD:
             config["cosine_qk"] = self.cosine_config()
+        if hasattr(self, "value_variant"):
+            config.update(value_variant=self.value_variant, value_pre_ln_eps=1e-6,
+                          value_width=1024 if self.value_variant == "e4b" else 2560)
         if hasattr(self, "write_head"):
             config.update(write_head=self.write_head, condition_width=self.prefix_output.in_features,
                           block_width={"d1": 32, "d2": 64, "d3": 160}[self.write_head])

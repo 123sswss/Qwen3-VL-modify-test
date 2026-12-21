@@ -736,3 +736,7 @@ PathVQA Validation seed44/data42 epoch5，带短答指令 / 无指令 Overall。
 ## Question Encoder 梯度分解首次运行失败
 
 PathVQA question_grad_seed44_train256，V1 seed44/data42 epoch3 首次运行提交 618bf48，在首组 32 题完成前触发梯度校验，exit_code=1，无完整统计或准确率。摘要及编码器参数的闭合相对误差分别 4.16203e−8、1.253312e−4，后者超过 1e−4。
+
+## Question Encoder 梯度分解精度修正后完成
+
+PathVQA `question_grad_seed44_train256_strict` 成功，V1、D2、E4-B 第五轮编码器参数逐题 Gate/合并 Query 梯度范数比中位数 2.1462、2.9875、1.5508；每32题平均后中位数 4.4655、3.2659、2.5331。V1 与 E4-B 的 What 题分别 0.48753、0.21212，Where 题 2.97、5.6852。门控影响随模型和题型变化，未证明普遍冲突或写入瓶颈。

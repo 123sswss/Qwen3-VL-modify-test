@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import inspect
+from copy import deepcopy
 import json
 import math
 from contextlib import contextmanager
@@ -22,6 +23,10 @@ from slake.visual_selection_offset import (
 CONFIG_NAME = "visual_selection_prefix_config.json"
 WEIGHTS_NAME = "visual_selection_prefix.pt"
 EXPECTED_TRAINABLE = 1_864_963
+WG_TOTALS = {"w3": EXPECTED_TRAINABLE, "g1": EXPECTED_TRAINABLE, "g2": EXPECTED_TRAINABLE + 128}
+WG_METHODS = {f"visual_selection_prefix_p20_v1_{k}": k for k in WG_TOTALS}
+WG_CONFIG = {"w3": {"groups": [6,8,6], "scale": 0.5}, "g1": {"gate_gradient": 0.25},
+             "g2": {"gate_pool_init": "copy_question_pool"}}
 VALUE_TOTALS = {"e0a": EXPECTED_TRAINABLE, "e0b": TOTALS["d2"], "e4b": 1_560_835}
 VALUE_METHODS = {f"visual_selection_prefix_p20_v1_{k}": k for k in VALUE_TOTALS}
 COSINE_QK_METHOD = "visual_selection_prefix_p20_v1_cosine_qk"
@@ -133,6 +138,19 @@ class VisualSelectionPrefixModel(nn.Module):
         self._install_first_backward_hooks()
         self._audit_parameters()
 
+    def install_wg(self, variant):
+        if self.method_name != "visual_selection_prefix_p20_v1" or variant not in WG_TOTALS:
+            raise ValueError("W3/G1/G2 require original split18 V1")
+        self.wg_variant = variant
+        self.method_name += "_" + variant
+        if variant == "g2":
+            self.gate_pool = deepcopy(self.question_pool)
+            for handle in self._first_grad_handles:
+                handle.remove()
+            self._first_grad_handles.clear()
+            self._install_first_backward_hooks()
+        self._audit_parameters()
+
     def install_value_variant(self, variant):
         if self.method_name != "visual_selection_prefix_p20_v1" or variant not in VALUE_TOTALS:
             raise ValueError("Value variants require original split18 V1")
@@ -179,6 +197,8 @@ class VisualSelectionPrefixModel(nn.Module):
             groups["map_logit_scales"] = [self.map_logit_scales]
         if hasattr(self, "interaction"):
             groups["interaction"] = list(self.interaction.parameters())
+        if hasattr(self, "gate_pool"):
+            groups["question_context"].extend(self.gate_pool.parameters())
         return groups
 
     def _audit_parameters(self) -> dict[str, int]:
@@ -197,6 +217,9 @@ class VisualSelectionPrefixModel(nn.Module):
         elif head == "d3":
             expected.update(layer_condition=555_907, prefix_output=412_160)
         total = TOTALS.get(head, EXPECTED_TRAINABLE + expected.get("map_logit_scales", 0))
+        if getattr(self, "wg_variant", None) == "g2":
+            expected["question_context"] += 128
+            total = WG_TOTALS["g2"]
         if getattr(self, "value_variant", None) == "e4b":
             expected["layer_condition"] = 203_139
             total = VALUE_TOTALS["e4b"]
@@ -215,7 +238,25 @@ class VisualSelectionPrefixModel(nn.Module):
     def _prefix_shift(self, condition: torch.Tensor) -> torch.Tensor:
         if hasattr(self, "write_head"):
             return write_shift(self, condition)
-        return self.prefix_output(torch.relu(condition))
+        x = torch.relu(condition)
+        base = self.prefix_output(x)
+        if getattr(self, "wg_variant", None) != "w3":
+            return base
+        sizes = WG_CONFIG["w3"]["groups"]
+        parts = [torch.nn.functional.linear(a,w) for a,w in
+                 zip(x.split(BLOCK_WIDTH,1),self.prefix_output.weight.split(BLOCK_WIDTH,1))]
+        center = sum(n*b for n,b in zip(sizes,parts))/sum(sizes)
+        shift = torch.cat([(base + WG_CONFIG["w3"]["scale"]*(b-center))[:,None].expand(-1,n,-1)
+                           for n,b in zip(sizes,parts)],dim=1)
+        with torch.no_grad():
+            y = shift.float()
+            gram = y @ y.transpose(1,2)
+            energy = y.square().sum((1,2)).clamp_min(1e-18)
+            self._prefix_shift_debug = {
+                "w3_rank": (energy.square()/gram.square().sum((1,2)).clamp_min(1e-36)).mean(),
+                "w3_residual_energy": ((y-y.mean(1,keepdim=True)).square().sum((1,2))/energy).mean(),
+            }
+        return shift
 
     def _expand(self, batch: dict[str, Any]):
         batch = dict(batch)
@@ -363,6 +404,8 @@ class VisualSelectionPrefixModel(nn.Module):
         if hasattr(self, "value_variant"):
             config.update(value_variant=self.value_variant, value_pre_ln_eps=1e-6,
                           value_width=1024 if self.value_variant == "e4b" else 2560)
+        if hasattr(self, "wg_variant"):
+            config.update(wg_variant=self.wg_variant, wg_config=WG_CONFIG[self.wg_variant])
         if hasattr(self, "write_head"):
             config.update(write_head=self.write_head, condition_width=self.prefix_output.in_features,
                           block_width={"d1": 32, "d2": 64, "d3": 160}[self.write_head])

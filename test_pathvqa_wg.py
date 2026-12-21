@@ -1,0 +1,76 @@
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import torch
+from diagnostics.pathvqa_w3 import grouped
+from diagnostics.pathvqa_question_grad import MODULES, flat, split_grad
+from pathvqa.train_visual_selection_prefix import V1Trainer, construct_with_v0_initialization_audit
+from slake.visual_selection_prefix_interface import VisualSelectionPrefixInterface
+from slake.visual_selection_prefix import WG_TOTALS
+from test_visual_selection_offset import _Base
+from test_visual_selection_prefix_direct import _batch
+
+
+class WGTest(unittest.TestCase):
+    def test_variants(self):
+        for v,total in WG_TOTALS.items():
+            with self.subTest(v=v), tempfile.TemporaryDirectory() as folder:
+                torch.random.default_generator.manual_seed(44)
+                model = construct_with_v0_initialization_audit(_Base(),44,Path(folder))
+                batch = _batch()
+                model.diagnostic_probe = {}
+                def loss():
+                    return model(**batch).loss
+                _,paths,_ = split_grad(model,loss)
+                q_grad = torch.autograd.grad(loss(),model.query_heads[0].weight)[0]
+                old = model.diagnostic_probe["shift"]
+                gate_grad = torch.autograd.grad(loss(),model.layer_gate.weight)[0]
+                model.first_backward_gradients.clear()
+                rng = torch.random.get_rng_state()
+                model.install_wg(v)
+                self.assertTrue(torch.equal(rng,torch.random.get_rng_state()))
+                self.assertEqual(sum(model._audit_parameters().values()),total)
+                trainer = V1Trainer.__new__(V1Trainer)
+                trainer.model,trainer.optimizer = model,None
+                trainer.head_learning_rates = None
+                trainer.read_write_learning_rate,trainer.visual_av10_learning_rate = 3e-4,1e-4
+                opt = trainer.create_optimizer()
+                loss().backward()
+                shift = model.diagnostic_probe["shift"]
+                if v=="w3":
+                    x = model.diagnostic_probe["condition"].relu()
+                    torch.testing.assert_close(shift,grouped(model.prefix_output,x,old,.5))
+                    torch.testing.assert_close(shift.mean(1),old)
+                    self.assertGreater(model.debug_context["w3_rank"],1.)
+                else:
+                    self.assertTrue(torch.equal(old,shift))
+                    torch.testing.assert_close(gate_grad,model.layer_gate.weight.grad)
+                if v=="g1":
+                    actual = flat([p.grad for name in MODULES for p in getattr(model,name).parameters()])
+                    expected = .25*paths[0]+paths[1:].sum(0)
+                    self.assertLess(float((actual-expected).norm()/expected.norm()),1e-5)
+                    torch.testing.assert_close(q_grad,model.query_heads[0].weight.grad)
+                if v=="g2":
+                    self.assertIsNot(model.gate_pool.weight,model.question_pool.weight)
+                    self.assertGreater(model.first_backward_gradients["gate_pool.weight"],0)
+                    self.assertGreater(model.first_backward_gradients["question_pool.weight"],0)
+                for name,p in model.named_parameters():
+                    if p.requires_grad:
+                        self.assertTrue(torch.isfinite(p.grad).all(),name)
+                opt.step()
+                if v=="g2":
+                    self.assertFalse(torch.equal(model.gate_pool.weight,model.question_pool.weight))
+                model.save_v1(folder)
+                base = _Base()
+                base.load_state_dict(model.base_model.state_dict())
+                module = "slake.visual_selection_prefix_interface"
+                with patch(module+".AutoProcessor.from_pretrained"), patch(
+                        module+".AutoModelForImageTextToText.from_pretrained",return_value=base):
+                    restored = VisualSelectionPrefixInterface(folder,"stub").model
+                restored.diagnostic_probe = {}
+                with torch.no_grad():
+                    loss()
+                    restored(**batch)
+                self.assertTrue(torch.equal(model.diagnostic_probe["shift"],restored.diagnostic_probe["shift"]))

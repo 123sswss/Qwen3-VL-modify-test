@@ -418,9 +418,13 @@ class VisualSelectionOffsetModel(nn.Module):
         x = x * valid.unsqueeze(-1)
         conv = self.question_pointwise(torch.nn.functional.gelu(self.question_depthwise(x.transpose(1, 2))))
         x = (x + conv.transpose(1, 2)) * valid.unsqueeze(-1)
-        pool_logits = self.question_pool(self.question_norm(x)).squeeze(-1)
+        normalized = self.question_norm(x)
+        pool_logits = self.question_pool(normalized).squeeze(-1)
         pool_logits = pool_logits.masked_fill(~valid, -torch.inf)
         u = (pool_logits.softmax(dim=-1).unsqueeze(-1) * x).sum(dim=1)
+        if hasattr(self, "gate_pool"):
+            logits = self.gate_pool(normalized).squeeze(-1).masked_fill(~valid, -torch.inf)
+            return u, (logits.softmax(dim=-1).unsqueeze(-1) * x).sum(dim=1)
         return u
 
     def _condition(self, question: torch.Tensor, valid: torch.Tensor, grid: torch.Tensor,
@@ -430,7 +434,13 @@ class VisualSelectionOffsetModel(nn.Module):
         if set(features) != {*layers, "value"}:
             raise RuntimeError(f"Selection expected layers {layers} and native Value, got {set(features)}")
         u = self._question_summary(question, valid)
-        beta = self.layer_gate(u).softmax(dim=-1)
+        if hasattr(self, "gate_pool"):
+            u, gate_u = u
+        elif getattr(self, "wg_variant", None) == "g1":
+            gate_u = u.detach() + 0.25 * (u - u.detach())
+        else:
+            gate_u = u
+        beta = self.layer_gate(gate_u).softmax(dim=-1)
         if probe is not None:
             probe["layer_weights"] = beta.detach().float().cpu().clone()
         grid = grid.to(device=question.device)
@@ -452,6 +462,9 @@ class VisualSelectionOffsetModel(nn.Module):
         blocks = []
         diagnostics: dict[str, torch.Tensor] = {}
         scales = self.cosine_scales() if hasattr(self, "map_logit_scales") else None
+        if hasattr(self, "gate_pool"):
+            diagnostics["gate_pool_summary_cos"] = torch.nn.functional.cosine_similarity(
+                u.detach(), gate_u.detach(), dim=-1).mean()
         raw_summaries = {}
         for li, layer in enumerate(layers):
             h_all = features[layer]

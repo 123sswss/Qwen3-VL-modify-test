@@ -5477,3 +5477,596 @@ geometry 按图、pairs 按题取中位数。参与率秩基于空间中心化�
 {"5":{"peak_channel":[[618,69],[850,15],[407,11]],"peak_patch":[[965,2],[136,2],[1300,2]],"layernorm_final":[1.4514,1.3802,1.5621,88],"layernorm_raw":[0.991,0.9696,1.0119,41],"rmsnorm_final":[1.4415,1.3722,1.5439,87],"rmsnorm_raw":[0.9823,0.9668,0.9939,34],"ln_rel":0.11957201943262771},"11":{"peak_channel":[[62,96]],"peak_patch":[[69,5],[679,2],[1460,2]],"layernorm_final":[1.3153,1.2732,1.3869,88],"layernorm_raw":[2.4312,2.3003,2.4988,96],"rmsnorm_final":[1.2966,1.2594,1.3542,87],"rmsnorm_raw":[2.4037,2.2746,2.4851,96],"ln_rel":0.10313093865316109},"17":{"peak_channel":[[62,96]],"peak_patch":[[69,5],[679,2],[1460,2]],"layernorm_final":[1.5437,1.4369,1.6013,89],"layernorm_raw":[1.926,1.8804,1.9549,96],"rmsnorm_final":[1.5444,1.4436,1.6075,90],"rmsnorm_raw":[1.935,1.8862,1.9595,96],"ln_rel":0.09352271482056604},"commit":"f650377637aabf81486c17c243f1221c4850a095"}
 {"5":{"relative":[1.2435,1.0843,1.3394,67],"cos":[0.9998,0.9983,1,28]},"11":{"relative":[0.9944,0.9536,1.0548,46],"cos":[1,1,1.0008,57]},"17":{"relative":[1.0041,0.9845,1.0262,51],"cos":[1,0.9999,1,38]},"commit":"f650377637aabf81486c17c243f1221c4850a095","overlap":[1,1,1],"peak_same":95,"axes":0.9946700915514373,"axis62":[0.7985873240542605,0.779211339120961]}
 ```
+
+## 2026-12-19 PathVQA E0-A、E0-B、E4-B 串行完成
+
+PathVQA Validation seed44/data42 epoch5，带短答指令 / 无指令 Overall。E0-A 58.8592 / 60.1694%，较 V1 −1.1344 / −0.7509 pp，两区间均负。E0-B 59.7220 / 60.7286%，较 D2 +0.1598 / −0.3355 pp。E4-B 58.9072 / 60.2972%，较 E0-A +0.0479 / +0.1278 pp，较 V1 −1.0864 / −0.6231 pp。E4-B 可训练参数减少 304128，未证实保分。保留 V1 对照。
+
+提交 088c2f1210e2699ef6129805bce781476961fbf7，run_stage1_e_pathvqa.sh --shutdown。2026-12-18 15:29:17 +08 启动，三组完成时间 19:51:36、次日 00:14:18、04:38:48。各 exit_code=0，shutdown_exit_code=0。阶段一 90/10，读写 3e-4，batch2 累积16，5 epochs 留 3/4/5，split18。E0-A 对 V1 和 E0-B 对 D2 增加最终 Value 逐位置无仿射 LN eps=1e-6。E4-B 对 E0-A 切换为各层合并前权重读逐 Patch 无仿射 LN 的 1024 维特征，摘要 LN 和投影输入随之改变。下方逐组记录实验名、路径、方法、参数、训练指标、峰值显存、权重 SHA256 及 eval_validation（short）和 eval_validation_no_instruction（none）下 epoch_5 结果和 comparisons SHA256。温度0 raw 32 tokens，6259题 832图。核对10份逐题顺序、图、问题、参考、题型、标准化判分及总分，基线采用原归档，保留 V1 既往复测差异说明。log_n 为训练诊断总行数和 epoch 字段严格大于4的行数，med5 是后者各列独立中位数，不作门控和为1或分支因果解读。
+
+```json
+{
+ "v1": {
+  "experiment": "pathvqa_v1_answer90_stop10_lr3e4_5ep_seed44",
+  "method": "visual_selection_prefix_p20_v1",
+  "git_commit": "cc21d752301c487efd4e8d625d5e047b27dc383f",
+  "total_trainable_parameters": 1864963,
+  "peak_gpu_memory_bytes": 23078276608,
+  "train_metrics": {
+   "train_runtime": 12225.5295,
+   "train_samples_per_second": 8.038,
+   "train_steps_per_second": 0.252,
+   "total_flos": 0,
+   "train_loss": 0.9549430152458873,
+   "epoch": 5
+  },
+  "dir": "/root/autodl-tmp/Qwen3-VL-modify-test/pathvqa/outputs/阶段一/pathvqa_v1_answer90_stop10_lr3e4_5ep_seed44_20261215_123545_7629",
+  "weights": "fe204f9a0db709a0aa4f8c423f97ee0001b7f4ef6a160e5e01a1ab6ff1bea93c",
+  "log_n": [
+   154,
+   30
+  ],
+  "med5": {
+   "visual_s8_grad_norm": 0.01325,
+   "visual_av10_grad_norm": 0.3796135,
+   "question_context_grad_norm": 0.0344208,
+   "maps_grad_norm": 0.1144436,
+   "map5_entropy_norm": 0.8470953,
+   "map5_top_mass": 0.046933,
+   "layer5_weight": 0.2833697,
+   "map11_entropy_norm": 0.879043,
+   "map11_top_mass": 0.0268154,
+   "layer11_weight": 0.5215956,
+   "map17_entropy_norm": 0.821272,
+   "map17_top_mass": 0.0389115,
+   "layer17_weight": 0.2538344,
+   "condition_rms": 2.8588291,
+   "offset_rms": 1.5226722
+  },
+  "short": {
+   "overall_accuracy": 59.9936,
+   "yes_no_accuracy": 90.976,
+   "free_form_accuracy": 29.1002,
+   "per_question_type_accuracy": {
+    "how": 8.5271,
+    "other": 7.1429,
+    "what": 23.3516,
+    "when": 0,
+    "where": 74.3276,
+    "why": 4.7619,
+    "yes/no": 90.976
+   },
+   "free_form_question_type_macro_accuracy": 19.6852,
+   "clustered_bootstrap": {
+    "point_estimate": 59.9936,
+    "confidence_level": 0.95,
+    "lower": 58.4705,
+    "upper": 61.4414,
+    "iterations": 2000,
+    "seed": 42,
+    "image_clusters": 832
+   },
+   "correct": 3755,
+   "sha": "128ad1b987ddb5f76a12e657d5b4099a428af070ceffec6b70f499e037de53e5"
+  },
+  "none": {
+   "overall_accuracy": 60.9203,
+   "yes_no_accuracy": 92.576,
+   "free_form_accuracy": 29.3555,
+   "per_question_type_accuracy": {
+    "how": 9.3023,
+    "other": 7.1429,
+    "what": 23.4301,
+    "when": 0,
+    "where": 75.7946,
+    "why": 0,
+    "yes/no": 92.576
+   },
+   "free_form_question_type_macro_accuracy": 19.2783,
+   "clustered_bootstrap": {
+    "point_estimate": 60.9203,
+    "confidence_level": 0.95,
+    "lower": 59.4835,
+    "upper": 62.2901,
+    "iterations": 2000,
+    "seed": 42,
+    "image_clusters": 832
+   },
+   "correct": 3813,
+   "sha": "d99171c74bd83b98c5fd30767810969b06b59fb7deb04dae5073e32c0f9c8f62"
+  }
+ },
+ "d2": {
+  "experiment": "pathvqa_v1_d2_answer90_stop10_lr3e4_5ep_seed44",
+  "method": "visual_selection_prefix_p20_v1_d2",
+  "git_commit": "27f994bf6181f78dcd6cd0347db66055b91e65bc",
+  "total_trainable_parameters": 1877475,
+  "peak_gpu_memory_bytes": 23078508032,
+  "train_metrics": {
+   "train_runtime": 13706.3699,
+   "train_samples_per_second": 7.17,
+   "train_steps_per_second": 0.224,
+   "total_flos": 0,
+   "train_loss": 0.9595323556419311,
+   "epoch": 5
+  },
+  "dir": "/root/autodl-tmp/Qwen3-VL-modify-test/pathvqa/outputs/阶段一/D/20261217_162406_11245/d2",
+  "weights": "b336f060632ce6c768edc79962f4edd273f943b71d7912b21d843ebf7465e53c",
+  "log_n": [
+   154,
+   30
+  ],
+  "med5": {
+   "visual_s8_grad_norm": 0.0134351,
+   "visual_av10_grad_norm": 0.4754148,
+   "question_context_grad_norm": 0.0395066,
+   "maps_grad_norm": 0.1460012,
+   "map5_entropy_norm": 0.6042255,
+   "map5_top_mass": 0.1726435,
+   "layer5_weight": 0.1875836,
+   "map11_entropy_norm": 0.7114936,
+   "map11_top_mass": 0.1006067,
+   "layer11_weight": 0.4406383,
+   "map17_entropy_norm": 0.7567186,
+   "map17_top_mass": 0.0602817,
+   "layer17_weight": 0.3923162,
+   "condition_rms": 3.1068261,
+   "offset_rms": 1.2699579
+  },
+  "short": {
+   "overall_accuracy": 59.5622,
+   "yes_no_accuracy": 92.16,
+   "free_form_accuracy": 27.0581,
+   "per_question_type_accuracy": {
+    "how": 10.0775,
+    "other": 7.1429,
+    "what": 22.292,
+    "when": 0,
+    "where": 64.7922,
+    "why": 4.7619,
+    "yes/no": 92.16
+   },
+   "free_form_question_type_macro_accuracy": 18.1777,
+   "clustered_bootstrap": {
+    "point_estimate": 59.5622,
+    "confidence_level": 0.95,
+    "lower": 58.1132,
+    "upper": 61.024,
+    "iterations": 2000,
+    "seed": 42,
+    "image_clusters": 832
+   },
+   "correct": 3728,
+   "sha": "2732eddb2a1836265b8129d5ed877ebab9c1d4d484849d38eca711e4873a768c"
+  },
+  "none": {
+   "overall_accuracy": 61.0641,
+   "yes_no_accuracy": 92.448,
+   "free_form_accuracy": 29.7703,
+   "per_question_type_accuracy": {
+    "how": 10.8527,
+    "other": 7.1429,
+    "what": 23.5871,
+    "when": 0,
+    "where": 77.2616,
+    "why": 4.7619,
+    "yes/no": 92.448
+   },
+   "free_form_question_type_macro_accuracy": 20.601,
+   "clustered_bootstrap": {
+    "point_estimate": 61.0641,
+    "confidence_level": 0.95,
+    "lower": 59.5432,
+    "upper": 62.4876,
+    "iterations": 2000,
+    "seed": 42,
+    "image_clusters": 832
+   },
+   "correct": 3822,
+   "sha": "b9c6190dd64f0471f29df4e87a9bf4e7162f709c14f863c04d3c82c4f90d664e"
+  }
+ },
+ "e0a": {
+  "experiment": "pathvqa_v1_e0a_answer90_stop10_lr3e4_5ep_seed44",
+  "method": "visual_selection_prefix_p20_v1_e0a",
+  "git_commit": "088c2f1210e2699ef6129805bce781476961fbf7",
+  "total_trainable_parameters": 1864963,
+  "peak_gpu_memory_bytes": 23093308928,
+  "train_metrics": {
+   "train_runtime": 13244.559,
+   "train_samples_per_second": 7.42,
+   "train_steps_per_second": 0.232,
+   "total_flos": 0,
+   "train_loss": 0.9878146796497872,
+   "epoch": 5
+  },
+  "dir": "/root/autodl-tmp/Qwen3-VL-modify-test/pathvqa/outputs/阶段一/E/20261218_152917_11376/e0a",
+  "weights": "69b0c0581c36991f8670d28c98a9af052af18d22f5dc7634b83f567438ab81a2",
+  "log_n": [
+   154,
+   30
+  ],
+  "med5": {
+   "visual_s8_grad_norm": 0.0129292,
+   "visual_av10_grad_norm": 0.3985752,
+   "question_context_grad_norm": 0.0378642,
+   "maps_grad_norm": 0.1148124,
+   "map5_entropy_norm": 0.846379,
+   "map5_top_mass": 0.0519526,
+   "layer5_weight": 0.538336,
+   "map11_entropy_norm": 0.7722458,
+   "map11_top_mass": 0.0572557,
+   "layer11_weight": 0.2421853,
+   "map17_entropy_norm": 0.8474855,
+   "map17_top_mass": 0.0358914,
+   "layer17_weight": 0.2295508,
+   "condition_rms": 2.8601744,
+   "offset_rms": 1.641254
+  },
+  "short": {
+   "overall_accuracy": 58.8592,
+   "yes_no_accuracy": 91.136,
+   "free_form_accuracy": 26.6752,
+   "per_question_type_accuracy": {
+    "how": 8.5271,
+    "other": 7.1429,
+    "what": 21.1146,
+    "when": 0,
+    "where": 69.6822,
+    "why": 4.7619,
+    "yes/no": 91.136
+   },
+   "free_form_question_type_macro_accuracy": 18.5381,
+   "clustered_bootstrap": {
+    "point_estimate": 58.8592,
+    "confidence_level": 0.95,
+    "lower": 57.4062,
+    "upper": 60.2683,
+    "iterations": 2000,
+    "seed": 42,
+    "image_clusters": 832
+   },
+   "correct": 3684,
+   "sha": "65d3699c2d7e52d3a45f57795ec27f0aa79fc001a75c0ce9d8b28ec3972b9c88"
+  },
+  "none": {
+   "overall_accuracy": 60.1694,
+   "yes_no_accuracy": 91.936,
+   "free_form_accuracy": 28.4939,
+   "per_question_type_accuracy": {
+    "how": 11.6279,
+    "other": 7.1429,
+    "what": 21.9388,
+    "when": 0,
+    "where": 77.5061,
+    "why": 4.7619,
+    "yes/no": 91.936
+   },
+   "free_form_question_type_macro_accuracy": 20.4963,
+   "clustered_bootstrap": {
+    "point_estimate": 60.1694,
+    "confidence_level": 0.95,
+    "lower": 58.6681,
+    "upper": 61.6064,
+    "iterations": 2000,
+    "seed": 42,
+    "image_clusters": 832
+   },
+   "correct": 3766,
+   "sha": "18fe4a90a3d11ec30e93ab27b4bfbc2b0ef6fa96bd9f54774b53376b3fe39780"
+  }
+ },
+ "e0b": {
+  "experiment": "pathvqa_v1_e0b_answer90_stop10_lr3e4_5ep_seed44",
+  "method": "visual_selection_prefix_p20_v1_e0b",
+  "git_commit": "088c2f1210e2699ef6129805bce781476961fbf7",
+  "total_trainable_parameters": 1877475,
+  "peak_gpu_memory_bytes": 23093540352,
+  "train_metrics": {
+   "train_runtime": 13448.6656,
+   "train_samples_per_second": 7.307,
+   "train_steps_per_second": 0.229,
+   "total_flos": 0,
+   "train_loss": 0.9325667178146239,
+   "epoch": 5
+  },
+  "dir": "/root/autodl-tmp/Qwen3-VL-modify-test/pathvqa/outputs/阶段一/E/20261218_152917_11376/e0b",
+  "weights": "29136d734004610df82af9135bd199979df58d42b812f9b42799997e15afdf21",
+  "log_n": [
+   154,
+   30
+  ],
+  "med5": {
+   "visual_s8_grad_norm": 0.0115763,
+   "visual_av10_grad_norm": 0.4234019,
+   "question_context_grad_norm": 0.04578,
+   "maps_grad_norm": 0.1394182,
+   "map5_entropy_norm": 0.5739359,
+   "map5_top_mass": 0.1737011,
+   "layer5_weight": 0.2898632,
+   "map11_entropy_norm": 0.7036913,
+   "map11_top_mass": 0.1224956,
+   "layer11_weight": 0.4247206,
+   "map17_entropy_norm": 0.649465,
+   "map17_top_mass": 0.1171963,
+   "layer17_weight": 0.2809692,
+   "condition_rms": 2.6392936,
+   "offset_rms": 1.3507926
+  },
+  "short": {
+   "overall_accuracy": 59.722,
+   "yes_no_accuracy": 91.584,
+   "free_form_accuracy": 27.9515,
+   "per_question_type_accuracy": {
+    "how": 9.3023,
+    "other": 7.1429,
+    "what": 23.0377,
+    "when": 0,
+    "where": 67.4817,
+    "why": 0,
+    "yes/no": 91.584
+   },
+   "free_form_question_type_macro_accuracy": 17.8274,
+   "clustered_bootstrap": {
+    "point_estimate": 59.722,
+    "confidence_level": 0.95,
+    "lower": 58.3033,
+    "upper": 61.1491,
+    "iterations": 2000,
+    "seed": 42,
+    "image_clusters": 832
+   },
+   "correct": 3738,
+   "sha": "ac22386bdc75331c8e07c057ae3578fd817a1fa6f4220a348d1182fedf122db6"
+  },
+  "none": {
+   "overall_accuracy": 60.7286,
+   "yes_no_accuracy": 92.48,
+   "free_form_accuracy": 29.0683,
+   "per_question_type_accuracy": {
+    "how": 9.3023,
+    "other": 7.1429,
+    "what": 23.3124,
+    "when": 0,
+    "where": 74.3276,
+    "why": 0,
+    "yes/no": 92.48
+   },
+   "free_form_question_type_macro_accuracy": 19.0142,
+   "clustered_bootstrap": {
+    "point_estimate": 60.7286,
+    "confidence_level": 0.95,
+    "lower": 59.2973,
+    "upper": 62.0977,
+    "iterations": 2000,
+    "seed": 42,
+    "image_clusters": 832
+   },
+   "correct": 3801,
+   "sha": "d6944da2983bb6e9b97a4cfa625f26de038fe1aba68563af7b33e91c7519ed01"
+  }
+ },
+ "e4b": {
+  "experiment": "pathvqa_v1_e4b_answer90_stop10_lr3e4_5ep_seed44",
+  "method": "visual_selection_prefix_p20_v1_e4b",
+  "git_commit": "088c2f1210e2699ef6129805bce781476961fbf7",
+  "total_trainable_parameters": 1560835,
+  "peak_gpu_memory_bytes": 23130587648,
+  "train_metrics": {
+   "train_runtime": 13546.9449,
+   "train_samples_per_second": 7.254,
+   "train_steps_per_second": 0.227,
+   "total_flos": 0,
+   "train_loss": 0.9487561708155686,
+   "epoch": 5
+  },
+  "dir": "/root/autodl-tmp/Qwen3-VL-modify-test/pathvqa/outputs/阶段一/E/20261218_152917_11376/e4b",
+  "weights": "d6e1054d84211ef1fc7851d082b8391162a2368938ccf6578c2d57beaeb33897",
+  "log_n": [
+   154,
+   30
+  ],
+  "med5": {
+   "visual_s8_grad_norm": 0.017934,
+   "visual_av10_grad_norm": 0.5535697,
+   "question_context_grad_norm": 0.0329578,
+   "maps_grad_norm": 0.152058,
+   "map5_entropy_norm": 0.8450513,
+   "map5_top_mass": 0.0448139,
+   "layer5_weight": 0.5663205,
+   "map11_entropy_norm": 0.5715465,
+   "map11_top_mass": 0.1688795,
+   "layer11_weight": 0.1543525,
+   "map17_entropy_norm": 0.7334859,
+   "map17_top_mass": 0.0516058,
+   "layer17_weight": 0.2827209,
+   "condition_rms": 1.8394226,
+   "offset_rms": 1.2461786
+  },
+  "short": {
+   "overall_accuracy": 58.9072,
+   "yes_no_accuracy": 90.816,
+   "free_form_accuracy": 27.09,
+   "per_question_type_accuracy": {
+    "how": 10.0775,
+    "other": 14.2857,
+    "what": 21.4678,
+    "when": 0,
+    "where": 70.1711,
+    "why": 0,
+    "yes/no": 90.816
+   },
+   "free_form_question_type_macro_accuracy": 19.3337,
+   "clustered_bootstrap": {
+    "point_estimate": 58.9072,
+    "confidence_level": 0.95,
+    "lower": 57.4518,
+    "upper": 60.3765,
+    "iterations": 2000,
+    "seed": 42,
+    "image_clusters": 832
+   },
+   "correct": 3687,
+   "sha": "51f01c05eb3fc0df96cae25ad359c856ae30c10a29092bbcc958bd7914055ad1"
+  },
+  "none": {
+   "overall_accuracy": 60.2972,
+   "yes_no_accuracy": 92.064,
+   "free_form_accuracy": 28.6216,
+   "per_question_type_accuracy": {
+    "how": 9.3023,
+    "other": 7.1429,
+    "what": 22.8414,
+    "when": 0,
+    "where": 73.8386,
+    "why": 0,
+    "yes/no": 92.064
+   },
+   "free_form_question_type_macro_accuracy": 18.8542,
+   "clustered_bootstrap": {
+    "point_estimate": 60.2972,
+    "confidence_level": 0.95,
+    "lower": 58.8601,
+    "upper": 61.6683,
+    "iterations": 2000,
+    "seed": 42,
+    "image_clusters": 832
+   },
+   "correct": 3774,
+   "sha": "cfc034b31091fad3d42238e05ab87a3950992f6fba337428c680e3d9123b20a0"
+  }
+ }
+}
+```
+
+配对差值为前者减后者。按题计权，图片排序，default_rng(42) 按图簇有放回抽 10000 次，百分位 95% CI，固定检查点，探索性多组比较未校正。yn 判断，free 开放，wp/wi 为 What is present? / Where is this?（去首尾空格并小写），rest 为去除两模板。各行依次为题数、基线正确、新模型正确、改对、改错、差值 pp、区间下限、上限。
+
+#### e0a-v1_short
+
+```text
+all 6259 3755 3684 222 293 -1.1344 -1.8683 -0.4168
+yn 3125 2843 2848 96 91 0.16 -0.7022 1.0365
+free 3134 912 836 126 202 -2.425 -3.5889 -1.2924
+what 2548 595 538 102 159 -2.237 -3.5388 -0.9445
+where 409 304 285 23 42 -4.6455 -8.4863 -0.75
+wp 1331 466 413 87 140 -3.982 -6.3862 -1.5765
+wi 232 182 175 10 17 -3.0172 -7.3469 1.2932
+rest 4696 3107 3096 125 136 -0.2342 -0.9275 0.4671
+```
+
+#### e0a-v1_none
+
+```text
+all 6259 3813 3766 183 230 -0.7509 -1.4256 -0.0926
+yn 3125 2893 2873 73 93 -0.64 -1.4706 0.194
+free 3134 920 893 110 137 -0.8615 -1.9004 0.1978
+what 2548 597 559 85 123 -1.4914 -2.6922 -0.2442
+where 409 310 317 19 12 1.7115 -0.9685 4.388
+wp 1331 466 436 69 99 -2.2539 -4.4174 -0.1415
+wi 232 188 190 8 6 0.8621 -2.3151 4.0205
+rest 4696 3159 3140 106 125 -0.4046 -1.061 0.2547
+```
+
+#### e0b-d2_short
+
+```text
+all 6259 3728 3738 279 269 0.1598 -0.6218 0.9312
+yn 3125 2880 2862 90 108 -0.576 -1.4329 0.2905
+free 3134 848 876 189 161 0.8934 -0.4524 2.2216
+what 2548 568 587 138 119 0.7457 -0.6428 2.0817
+where 409 265 276 47 36 2.6895 -1.6868 7.0177
+wp 1331 444 468 124 100 1.8032 -0.6829 4.2443
+wi 232 170 166 16 20 -1.7241 -6.867 3.3473
+rest 4696 3114 3104 139 149 -0.2129 -0.9036 0.4949
+```
+
+#### e0b-d2_none
+
+```text
+all 6259 3822 3801 203 224 -0.3355 -1.0086 0.3293
+yn 3125 2889 2890 86 85 0.032 -0.8156 0.8651
+free 3134 933 911 117 139 -0.702 -1.8072 0.3691
+what 2548 601 594 99 106 -0.2747 -1.4383 0.8839
+where 409 316 304 16 28 -2.934 -6.1224 0.2381
+wp 1331 475 465 76 86 -0.7513 -2.8073 1.3159
+wi 232 193 181 6 18 -5.1724 -9.322 -1.25
+rest 4696 3154 3155 121 120 0.0213 -0.6428 0.6882
+```
+
+#### e4b-e0a_short
+
+```text
+all 6259 3684 3687 270 267 0.0479 -0.7181 0.8459
+yn 3125 2848 2838 89 99 -0.32 -1.203 0.5657
+free 3134 836 849 181 168 0.4148 -0.8508 1.7437
+what 2548 538 547 145 136 0.3532 -0.991 1.7565
+where 409 285 287 31 29 0.489 -3.1177 4.2821
+wp 1331 413 427 134 120 1.0518 -1.4309 3.6479
+wi 232 175 181 17 11 2.5862 -1.7316 7.0177
+rest 4696 3096 3079 119 136 -0.362 -1.0681 0.3238
+```
+
+#### e4b-e0a_none
+
+```text
+all 6259 3766 3774 236 228 0.1278 -0.5825 0.856
+yn 3125 2873 2877 91 87 0.128 -0.7353 0.9715
+free 3134 893 897 145 141 0.1276 -0.9955 1.2954
+what 2548 559 582 130 107 0.9027 -0.3983 2.2511
+where 409 317 302 12 27 -3.6675 -6.6667 -0.7142
+wp 1331 436 459 113 90 1.728 -0.6015 4.1885
+wi 232 190 184 4 10 -2.5862 -5.8296 0.4485
+rest 4696 3140 3131 119 128 -0.1917 -0.8516 0.4752
+```
+
+#### e4b-v1_short
+
+```text
+all 6259 3755 3687 248 316 -1.0864 -1.8648 -0.3152
+yn 3125 2843 2838 86 91 -0.16 -1.0536 0.7083
+free 3134 912 849 162 225 -2.0102 -3.2595 -0.7445
+what 2548 595 547 142 190 -1.8838 -3.3227 -0.4288
+where 409 304 287 16 33 -4.1565 -7.4662 -0.7831
+wp 1331 466 427 128 167 -2.9301 -5.4962 -0.2886
+wi 232 182 181 12 13 -0.431 -4.6027 3.7975
+rest 4696 3107 3079 108 136 -0.5963 -1.2928 0.0856
+```
+
+#### e4b-v1_none
+
+```text
+all 6259 3813 3774 204 243 -0.6231 -1.2946 0.0649
+yn 3125 2893 2877 67 83 -0.512 -1.2735 0.267
+free 3134 920 897 137 160 -0.7339 -1.8809 0.4471
+what 2548 597 582 115 130 -0.5887 -1.8439 0.7197
+where 409 310 302 18 26 -1.956 -5.0762 1.2107
+wp 1331 466 459 99 106 -0.5259 -2.751 1.8096
+wi 232 188 184 9 13 -1.7241 -5.6522 2.1645
+rest 4696 3159 3131 96 124 -0.5963 -1.2069 0.0214
+```
+
+#### e0b-v1_short
+
+```text
+all 6259 3755 3738 262 279 -0.2716 -1.0417 0.4905
+yn 3125 2843 2862 117 98 0.608 -0.2644 1.5308
+free 3134 912 876 145 181 -1.1487 -2.3256 0.062
+what 2548 595 587 123 131 -0.314 -1.5906 0.9688
+where 409 304 276 19 47 -6.846 -10.67 -3.0093
+wp 1331 466 468 108 106 0.1503 -2.1279 2.4409
+wi 232 182 166 9 25 -6.8966 -11.7647 -2.1368
+rest 4696 3107 3104 145 148 -0.0639 -0.7742 0.661
+```
+
+#### e0b-v1_none
+
+```text
+all 6259 3813 3801 220 232 -0.1917 -0.8771 0.486
+yn 3125 2893 2890 81 84 -0.096 -0.845 0.6757
+free 3134 920 911 139 148 -0.2872 -1.4401 0.8157
+what 2548 597 594 117 120 -0.1177 -1.3689 1.1206
+where 409 310 304 18 24 -1.467 -4.5894 1.659
+wp 1331 466 465 94 95 -0.0751 -2.2372 2.0455
+wi 232 188 181 5 12 -3.0172 -6.5789 0.4219
+rest 4696 3159 3155 121 125 -0.0852 -0.6982 0.5539
+```

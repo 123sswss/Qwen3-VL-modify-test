@@ -150,15 +150,33 @@ def report(rows):
 
 
 def main():
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--model", choices=("v1","e4b"), default="v1")
+    name = parser.parse_args().model
+    out = ROOT/f"question_audit_{name}_seed44_epoch5_96"
     from pathvqa.data_pipeline import PathVQAParquetStore
     from pathvqa.pathvqa_official_eval import image_fingerprint
     from slake.visual_selection_prefix_interface import VisualSelectionPrefixInterface
-    info = bind("v1")
+    info = bind(name)
     entries = read(Path(info["comparisons"]))
     store = PathVQAParquetStore("/root/autodl-tmp/dataset/pathVQA", "validation")
     check(len(entries) == len(store.samples) == 6259, "Validation count")
     batches = sample(entries)
-    meta = OUT/"binding.json"
+    if name == "e4b":
+        check(info["weights"] == "d6e1054d84211ef1fc7851d082b8391162a2368938ccf6578c2d57beaeb33897", "E4B weights")
+        batches = read(OUT/"binding.json")["batches"]
+        check(len(batches)==96 and sum(map(len,batches.values()))==673, "V1 sample")
+        for key,pairs in batches.items():
+            ref = read(OUT/(key+".json"))
+            check(len(ref)==len(pairs), "V1 row count")
+            for row,(i,j) in zip(ref,pairs):
+                check(entries[i]["image_id"]==entries[j]["image_id"]==key
+                      and all(row[k]==entries[i][k] for k in
+                              ("question_id","question","reference","question_type","image_id"))
+                      and row["donor_id"]==entries[j]["question_id"]
+                      and row["donor_question"]==entries[j]["question"], "V1 pair mismatch")
+    meta = out/"binding.json"
     binding = dict(run=info, batches={k:list(map(list,v)) for k,v in batches.items()},
                    commit=subprocess.check_output(["git","rev-parse","HEAD"], text=True).strip())
     if meta.exists():
@@ -169,7 +187,7 @@ def main():
     print("[F1/F2] 96 images", sum(map(len,batches.values())), "questions x4")
     for n, (key, pairs) in enumerate(batches.items(), 1):
         check(len(key)==64 and all(c in "0123456789abcdef" for c in key), "bad fingerprint")
-        path = OUT/(key+".json")
+        path = out/(key+".json")
         for i, _ in pairs:
             r, e = store.samples[i], entries[i]
             check(r["question_id"] == e["question_id"] and r["question"] == e["question"]
@@ -188,16 +206,16 @@ def main():
               [(entries[i]["question_id"],entries[j]["question_id"]) for i,j in pairs], "resume mismatch")
         rows.extend(chunk)
         print(f"[F1/F2] {n}/96 questions={len(rows)} elapsed={time.monotonic()-start:.0f}s")
-    check(bind("v1") == info, "binding changed")
+    check(bind(name) == info, "binding changed")
     summary = {"overall":report(rows)}
     for same, label in [(True,"same_type"), (False,"cross_type")]:
         part = [r for r in rows if r["same_type"] == same]
         if part:
             summary[label] = report(part)
-    save(OUT/"summary.json", summary)
+    save(out/"summary.json", summary)
     for mode in MODES:
         print(mode, summary["overall"][mode])
-    print("[F1_F2_DONE]", OUT.resolve())
+    print("[F1_F2_DONE]", out.resolve())
 
 
 if __name__ == "__main__":

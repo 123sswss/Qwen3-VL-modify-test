@@ -939,3 +939,11 @@ D1 完成默认继续。用户通知后结合结果决定是否提前停止。�
 ## 2026-12-18 E0-A → E0-B → E4-B 单次串行训练与自动关机
 
 用户明确授权本批次 GPU 训练、评估和自动关机。`bash run_stage1_e_pathvqa.sh --shutdown`，输出 `pathvqa/outputs/阶段一/E/<时间戳_PID>/{e0a,e0b,e4b}`。PathVQA seed44/data42，阶段一答案 90/10，读写 LR 3e-4，batch2 累积16，五轮留 3/4/5，固定 epoch5 完整 Validation 含短答指令及无指令，贪心 raw 32 tokens。E0-A 对 V1、E0-B 对 D2 仅增加最终 Value 逐位置无仿射 LN (eps=1e-6)。E4-B 对 E0-A 切换至各层原始 Patch 逐位置无仿射 LN、合并前概率、1024 维摘要 LN 与 64 维投影。参数依次 1864963、1877475、1560835。完成或失败记录退出状态并关机，手动 STOP 保留机器。未安排 Test。
+
+## 2026-12-19 PathVQA E0-A、E0-B、E4-B 串行完成
+
+三组训练与六项完整验证已结束，自动关机命令返回 0。产物在 `pathvqa/outputs/阶段一/E/20261218_152917_11376/`，结果见台账。无新增安排。
+
+## E4-B 同图换问诊断
+
+单次授权 `bash run_pathvqa_question_audit.sh e4b`，复用 V1 的 96 图、673 对短答 Validation，E4-B seed44/data42 epoch5，正常、只换 Query、只换 Gate、全换。冻结权重，无训练或关机。

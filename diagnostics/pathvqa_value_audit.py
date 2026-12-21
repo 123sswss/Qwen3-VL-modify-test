@@ -46,13 +46,13 @@ def check(ok, detail):
 
 
 def bind(name):
-    run = RUNS[name]
+    run = ROOT/"E/20261218_152917_11376/e4b" if name == "e4b" else RUNS[name]
     ck = run / "checkpoints/epoch_5"
     ev = run / "eval_validation/epoch_5"
     report = read(run / "train_report.json")
     cfg = read(ck / "visual_selection_prefix_config.json")
     summary = read(ev / "pathvqa_summary.json")
-    method = "visual_selection_prefix_p20_v1" + dict(v1="", c1="_cosine_qk", d1="_d1", d2="_d2")[name]
+    method = "visual_selection_prefix_p20_v1" + dict(v1="", c1="_cosine_qk", d1="_d1", d2="_d2", e4b="_e4b")[name]
     check(cfg["method"] == report["method"] == method and tuple(cfg["layers"]) == LAYERS
           and report["model_seed"] == cfg["init_seed"] == 44 and report["data_seed"] == 42
           and report["epochs"] == 5 and report["loss_policy"]["answer_mean"] == .9, str(run))

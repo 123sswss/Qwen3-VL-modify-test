@@ -955,3 +955,7 @@ E4-B F1/F2 四组已完成，退出码 0，本次 GPU 授权结束。
 ## Question Encoder 梯度分解
 
 用户单次授权 `bash run_pathvqa_question_grad.sh`。阶段一 V1/D2/E4-B seed44/data42，epoch 3/4/5，固定训练集256图各一题，8组各32题（判断14、what 12、where 4、其他2）。eval 模式按训练答案90/10损失逐题反传，Gate/Q5/Q11/Q17 路径对 u 及编码器参数的贡献与总梯度闭合检验，参数梯度另作32题平均。无参数更新、无关机。
+
+## Question Encoder 梯度分解首次运行失败
+
+首轮已停，关闭 TF32 后沿用原阈值与采样。

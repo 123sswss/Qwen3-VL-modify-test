@@ -11,7 +11,7 @@ import torch
 from diagnostics.pathvqa_value_audit import ROOT, bind, check, read, save, sha
 from pathvqa.pathvqa_vqa_metric import question_type
 
-OUT = ROOT / "question_grad_seed44_train256"
+OUT = ROOT / "question_grad_seed44_train256_strict"
 MODULES = ("text_projection", "question_depthwise", "question_pointwise", "question_norm", "question_pool")
 NAMES = ("v1","d2","e4b")
 
@@ -120,6 +120,10 @@ def main(name):
     from slake.visual_selection_prefix_interface import VisualSelectionPrefixInterface
     check(name in NAMES, name)
     torch.set_num_threads(2)
+    # Four separate encoder VJPs must add up to the joint backward.
+    # Avoid TF32 rounding the incoming gradients at the Conv1d kernels.
+    torch.backends.cudnn.allow_tf32 = False
+    torch.backends.cuda.matmul.allow_tf32 = False
     torch.manual_seed(44)
     info = bind(name)
     run = Path(info["checkpoint"]).parents[1]
@@ -135,6 +139,7 @@ def main(name):
     dataset = RawQuestionDataset(source,interface.processor.tokenizer,answer_90_10=True)
     collate = RawQuestionCollator(interface.processor)
     rows = sample(source)
+    check(rows == read(ROOT/"question_grad_seed44_train256/sample.json"), "sample drift from first attempt")
     meta = OUT/"sample.json"
     if meta.exists():
         check(read(meta)==rows,"sample drift")

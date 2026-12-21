@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
-out=pathvqa/outputs/阶段一/question_grad_seed44_train256
+out=pathvqa/outputs/阶段一/question_grad_seed44_train256_strict
 mkdir -p "$out"
 exec 9>"$out/.lock"
 flock -n 9 || exit 1

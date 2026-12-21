@@ -732,3 +732,7 @@ PathVQA Validation seed44/data42 epoch5，带短答指令 / 无指令 Overall。
 ## PathVQA E4-B F1/F2 配对复测完成
 
 `question_audit_e4b_seed44_epoch5_96`，PathVQA Validation 短答 seed44/data42 epoch5，复用 V1 的 96 图 673 对。E4-B 正常 60.3269%，只换 Query 60.7727%（+0.4458 pp），只换 Gate 52.4517%（−7.8752 pp），全换 52.1545%（−8.1724 pp）。三层 Patch 前10%位置重合率中位数 94.38/97.06/98.75%。门控主导，未证实独立 Value 增强 Query 的准确率贡献。
+
+## Question Encoder 梯度分解首次运行失败
+
+PathVQA question_grad_seed44_train256，V1 seed44/data42 epoch3 首次运行提交 618bf48，在首组 32 题完成前触发梯度校验，exit_code=1，无完整统计或准确率。摘要及编码器参数的闭合相对误差分别 4.16203e−8、1.253312e−4，后者超过 1e−4。

@@ -980,6 +980,9 @@ E4-B F1/F2 四组已完成，退出码 0，本次 GPU 授权结束。
 
 `bash run_stage1_wg_pathvqa.sh --shutdown`。各组独立从阶段一 V1 初始化训练，PathVQA seed44/data42、90/10 答案监督、读写 LR 3e-4、batch2 累积16、5轮保存3/4/5，第五轮带短答指令和无指令完整 Validation，贪心 raw 32 tokens。W3 在共享偏移上加 6/8/6 组零均值残差 λ=0.5，G1 仅将门控回传问题摘要的梯度乘0.25，G2 独立 Gate 池化权重从原池化复制（+128）。输出 `pathvqa/outputs/阶段一/WG/<时间戳_PID>/{w3,g1,g2}/`。正常结束或出错写状态后关机，手动 STOP 保留机器。无 Test。
 
-## W3 重训权重残差消融，待用户启动
+## W3 重训权重残差消融，2026-12-22 十组验证全部完成
 
 bash run_w3_retrained_sweep.sh。固定 WG/20261221_115122_7160/w3 seed44 epoch5，按 0.5、0、0.25、0.75、1 串行执行短答和无指令 PathVQA Validation，各6259题，raw greedy 32。以同次0.5为基准，主比较0对0.5，记录0.5与原归档的预测差异。输出 pathvqa/outputs/阶段一/W3_retrained_sweep/。仅推理，保留机器。
+
+## W3 写入反向传播诊断
+单次授权，固定 WG W3 epoch5 seed44，沿用 256 个训练样本，交叉前向与局部写入雅可比系数 0 和 0.5。仅分析，零优化步。

@@ -23,9 +23,11 @@ from slake.visual_selection_offset import (
 CONFIG_NAME = "visual_selection_prefix_config.json"
 WEIGHTS_NAME = "visual_selection_prefix.pt"
 EXPECTED_TRAINABLE = 1_864_963
-WG_TOTALS = {"w3": EXPECTED_TRAINABLE, "g1": EXPECTED_TRAINABLE, "g2": EXPECTED_TRAINABLE + 128}
+WG_TOTALS = {"w3": EXPECTED_TRAINABLE, "w3f": EXPECTED_TRAINABLE,
+             "g1": EXPECTED_TRAINABLE, "g2": EXPECTED_TRAINABLE + 128}
 WG_METHODS = {f"visual_selection_prefix_p20_v1_{k}": k for k in WG_TOTALS}
 WG_CONFIG = {"w3": {"groups": [6,8,6], "scale": 0.5}, "g1": {"gate_gradient": 0.25},
+             "w3f": {"groups": [6,8,6], "scale": 0.5, "detach_residual": True},
              "g2": {"gate_pool_init": "copy_question_pool"}}
 VALUE_TOTALS = {"e0a": EXPECTED_TRAINABLE, "e0b": TOTALS["d2"], "e4b": 1_560_835}
 VALUE_METHODS = {f"visual_selection_prefix_p20_v1_{k}": k for k in VALUE_TOTALS}
@@ -140,7 +142,7 @@ class VisualSelectionPrefixModel(nn.Module):
 
     def install_wg(self, variant):
         if self.method_name != "visual_selection_prefix_p20_v1" or variant not in WG_TOTALS:
-            raise ValueError("W3/G1/G2 require original split18 V1")
+            raise ValueError("WG variants require original split18 V1")
         self.wg_variant = variant
         self.method_name += "_" + variant
         if variant == "g2":
@@ -240,13 +242,20 @@ class VisualSelectionPrefixModel(nn.Module):
             return write_shift(self, condition)
         x = torch.relu(condition)
         base = self.prefix_output(x)
-        if getattr(self, "wg_variant", None) != "w3":
+        if getattr(self, "wg_variant", None) not in ("w3", "w3f"):
             return base
-        sizes = WG_CONFIG["w3"]["groups"]
+        config = WG_CONFIG[self.wg_variant]
+        sizes = config["groups"]
         parts = [torch.nn.functional.linear(a,w) for a,w in
                  zip(x.split(BLOCK_WIDTH,1),self.prefix_output.weight.split(BLOCK_WIDTH,1))]
         center = sum(n*b for n,b in zip(sizes,parts))/sum(sizes)
-        scale = getattr(self, "w3_eval_scale", WG_CONFIG["w3"]["scale"]) if not self.training else WG_CONFIG["w3"]["scale"]
+        scale = config["scale"]
+        if not self.training and self.wg_variant == "w3":
+            scale = getattr(self, "w3_eval_scale", scale)
+        if config.get("detach_residual"):
+            # Keep the shared base differentiable, including its projection weights.
+            parts = [part.detach() for part in parts]
+            center = center.detach()
         shift = torch.cat([(base + scale*(b-center))[:,None].expand(-1,n,-1)
                            for n,b in zip(sizes,parts)],dim=1)
         with torch.no_grad():

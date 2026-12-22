@@ -7,6 +7,11 @@ MODEL="${MMRL_MODEL_PATH:-/root/autodl-tmp/model}"
 DATA="${PATHVQA_DATA_ROOT:-/root/autodl-tmp/dataset/pathVQA}"
 ROOT=pathvqa/outputs/阶段一/WG
 SHUTDOWN=0
+heads=(w3 g1 g2)
+if [[ ${1:-} == --w3f-only ]]; then
+  heads=(w3f)
+  shift
+fi
 if [[ $# == 1 && $1 == --shutdown ]]; then
   [[ -x /usr/bin/shutdown && -d /root/autodl-tmp ]] || exit 2
   SHUTDOWN=1
@@ -49,7 +54,7 @@ step() {
   echo "[WG_STEP] $stage $(date -Is)"
   "$PY" "$@" 2>&1 | tee "$log"
 }
-for head in w3 g1 g2; do
+for head in "${heads[@]}"; do
   out="$SUITE/$head"
   mkdir "$out"
   step train -m pathvqa.train_visual_selection_prefix --dataset pathvqa \

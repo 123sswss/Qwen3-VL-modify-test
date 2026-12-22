@@ -39,7 +39,19 @@ class WGTest(unittest.TestCase):
                 opt = trainer.create_optimizer()
                 loss().backward()
                 shift = model.diagnostic_probe["shift"]
-                if v=="w3":
+                if v=="w3f":
+                    c = model.diagnostic_probe["condition"].detach().requires_grad_()
+                    shared = model.prefix_output(c.relu())
+                    actual = model._prefix_shift(c)
+                    torch.testing.assert_close(shift, grouped(model.prefix_output,c.relu(),old,.5))
+                    self.assertTrue(torch.equal(actual,shift))
+                    upstream = torch.randn_like(actual)
+                    targets = [c, *model.prefix_output.parameters()]
+                    got = torch.autograd.grad(actual, targets, upstream)
+                    expected = torch.autograd.grad(shared, targets, upstream.sum(1))
+                    for a,b in zip(got,expected):
+                        torch.testing.assert_close(a,b,rtol=1e-4,atol=1e-5)
+                elif v=="w3":
                     x = model.diagnostic_probe["condition"].relu()
                     torch.testing.assert_close(shift,grouped(model.prefix_output,x,old,.5))
                     torch.testing.assert_close(shift.mean(1),old)

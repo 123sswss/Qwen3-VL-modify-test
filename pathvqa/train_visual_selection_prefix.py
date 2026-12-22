@@ -627,7 +627,7 @@ def main() -> int:
     args = parser.parse_args()
     if args.wg_variant and (args.write_head or args.cosine_qk or args.value_variant or not args.answer_90_10
                             or args.head_learning_rates or args.read_write_learning_rate != 3e-4):
-        parser.error("W3/G1/G2 require stage-one 90/10, original attention and shared LR 3e-4")
+        parser.error("WG variants require stage-one 90/10, original attention and shared LR 3e-4")
     if args.value_variant and (args.write_head or args.cosine_qk or not args.answer_90_10
                                or args.head_learning_rates or args.read_write_learning_rate != 3e-4):
         parser.error("E variants require stage-one 90/10, original attention and shared LR 3e-4")

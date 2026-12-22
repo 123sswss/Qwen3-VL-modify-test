@@ -401,6 +401,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--temperature", type=float, default=0.0)
     parser.add_argument("--instruction")
     parser.add_argument("--no-instruction", action="store_true")
+    parser.add_argument("--w3-eval-scale", type=float, choices=(0., .25, .5, .75, 1.))
     parser.add_argument("--answer-mode", choices=("raw", "first-line"), default="raw")
     parser.add_argument("--limit", type=int)
     parser.add_argument("--continue-on-error", action="store_true")
@@ -414,6 +415,10 @@ def parse_args() -> argparse.Namespace:
 
 def main() -> int:
     args = parse_args()
+    if args.w3_eval_scale is not None and (
+        args.backend != "visual-selection-prefix" or args.split != "validation" or args.resume
+    ):
+        raise ValueError("W3 scale sweep requires fresh visual-selection-prefix validation")
     if args.max_new_tokens < 1:
         raise ValueError("--max-new-tokens must be positive")
     if args.limit is not None and args.limit < 1:
@@ -503,6 +508,11 @@ def main() -> int:
         checkpoint_path=args.checkpoint,
         interface_kwargs=interface_kwargs,
     )
+    if args.w3_eval_scale is not None:
+        if getattr(model.model, "wg_variant", None) != "w3" or model.model.training:
+            raise ValueError("Expected an evaluation-mode W3 checkpoint")
+        model.model.w3_eval_scale = args.w3_eval_scale
+        print(f"[W3_EVAL_SCALE] {args.w3_eval_scale}")
     instruction = "" if args.no_instruction else args.instruction
     run_timing_warmup(
         store,
@@ -551,6 +561,7 @@ def main() -> int:
     summary.update(
         {
             "backend": args.backend,
+            **({"w3_eval_scale": args.w3_eval_scale} if args.w3_eval_scale is not None else {}),
             "base_model": args.base_model,
             "checkpoint": args.checkpoint,
             "v0_intervention": args.v0_intervention,

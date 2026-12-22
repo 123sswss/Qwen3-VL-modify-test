@@ -246,7 +246,8 @@ class VisualSelectionPrefixModel(nn.Module):
         parts = [torch.nn.functional.linear(a,w) for a,w in
                  zip(x.split(BLOCK_WIDTH,1),self.prefix_output.weight.split(BLOCK_WIDTH,1))]
         center = sum(n*b for n,b in zip(sizes,parts))/sum(sizes)
-        shift = torch.cat([(base + WG_CONFIG["w3"]["scale"]*(b-center))[:,None].expand(-1,n,-1)
+        scale = getattr(self, "w3_eval_scale", WG_CONFIG["w3"]["scale"]) if not self.training else WG_CONFIG["w3"]["scale"]
+        shift = torch.cat([(base + scale*(b-center))[:,None].expand(-1,n,-1)
                            for n,b in zip(sizes,parts)],dim=1)
         with torch.no_grad():
             y = shift.float()

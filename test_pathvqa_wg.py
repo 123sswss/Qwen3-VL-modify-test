@@ -44,6 +44,16 @@ class WGTest(unittest.TestCase):
                     torch.testing.assert_close(shift,grouped(model.prefix_output,x,old,.5))
                     torch.testing.assert_close(shift.mean(1),old)
                     self.assertGreater(model.debug_context["w3_rank"],1.)
+                    model.eval()
+                    for scale in (.5, 0., .25, .75, 1.):
+                        model.w3_eval_scale = scale
+                        actual = model._prefix_shift(x)
+                        torch.testing.assert_close(actual, grouped(model.prefix_output,x,old,scale))
+                        torch.testing.assert_close(actual.mean(1), old)
+                        if scale == .5:
+                            self.assertTrue(torch.equal(actual, shift))
+                    model.train()
+                    self.assertTrue(torch.equal(model._prefix_shift(x), shift))
                 else:
                     self.assertTrue(torch.equal(old,shift))
                     torch.testing.assert_close(gate_grad,model.layer_gate.weight.grad)

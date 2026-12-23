@@ -11,6 +11,9 @@ heads=(w3 g1 g2)
 if [[ ${1:-} == --w3f-only ]]; then
   heads=(w3f)
   shift
+elif [[ ${1:-} == --revision-batch1 ]]; then
+  heads=(v1_90_seed45 w3_90_seed45 v1_90_seed46 w3_90_seed46 w3_native_seed44)
+  shift
 fi
 if [[ $# == 1 && $1 == --shutdown ]]; then
   [[ -x /usr/bin/shutdown && -d /root/autodl-tmp ]] || exit 2
@@ -45,6 +48,7 @@ finish() {
   exit "$code"
 }
 trap finish EXIT
+printf '%s\n' "${heads[@]}" > "$SUITE/order.txt"
 step() {
   stage="$head/$1"
   local log="$out/$1.log"
@@ -57,12 +61,28 @@ step() {
 for head in "${heads[@]}"; do
   out="$SUITE/$head"
   mkdir "$out"
+  variant=${head%%_*}
+  seed=44
+  if [[ $head == *_seed* ]]; then seed=${head##*_seed}; fi
+  options=()
+  name=pathvqa_v1
+  if [[ $variant != v1 ]]; then
+    options+=(--wg-variant "$variant")
+    name+="_$variant"
+  fi
+  if [[ $head == w3_native_seed44 ]]; then
+    options+=(--w3-native-supervision)
+    name+=_native
+  else
+    options+=(--answer-90-10)
+    name+=_answer90_stop10
+  fi
   step train -m pathvqa.train_visual_selection_prefix --dataset pathvqa \
     --model-path "$MODEL" --data-root "$DATA" --output-dir "$out" \
-    --experiment-name "pathvqa_v1_${head}_answer90_stop10_lr3e4_5ep_seed44" \
-    --visual-prompt-mode split18 --wg-variant "$head" --read-write-learning-rate 3e-4 \
-    --model-seed 44 --epochs 5 --save-epochs 3 4 5 \
-    --batch-size 2 --gradient-accumulation 16 --correct-loss-accumulation --answer-90-10
+    --experiment-name "${name}_lr3e4_5ep_seed${seed}" \
+    --visual-prompt-mode split18 --read-write-learning-rate 3e-4 \
+    --model-seed "$seed" --epochs 5 --save-epochs 3 4 5 \
+    --batch-size 2 --gradient-accumulation 16 --correct-loss-accumulation "${options[@]}"
   for protocol in eval_validation eval_validation_no_instruction; do
     extra=()
     if [[ $protocol == eval_validation_no_instruction ]]; then extra+=(--no-instruction); fi

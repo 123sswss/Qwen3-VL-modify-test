@@ -582,7 +582,7 @@ def construct_with_v0_initialization_audit(
     return model
 
 
-def main() -> int:
+def parse_training_args(argv=None):
     parser = argparse.ArgumentParser()
     parser.add_argument(
         "--dataset", choices=("pathvqa", "slake", "rsvqa_lr"), default="pathvqa"
@@ -619,15 +619,23 @@ def main() -> int:
     parser.add_argument("--write-head", choices=tuple(TOTALS))
     parser.add_argument("--value-variant", choices=tuple(VALUE_TOTALS))
     parser.add_argument("--wg-variant", choices=tuple(WG_TOTALS))
+    parser.add_argument("--w3-native-supervision", action="store_true",
+                        help="Use the original token-mean loss for the W3 control")
     heads = parser.add_mutually_exclusive_group()
     heads.add_argument("--read-write-learning-rate", type=float, choices=(1e-4, 3e-4), default=1e-4,
                        help="Shared base LR for value_blocks and prefix_output")
     heads.add_argument("--head-learning-rates", type=float, nargs=2, metavar=("READ", "WRITE"),
                        choices=(1e-4, 3e-4), help="Separate value_blocks and prefix_output base LRs")
-    args = parser.parse_args()
-    if args.wg_variant and (args.write_head or args.cosine_qk or args.value_variant or not args.answer_90_10
+    args = parser.parse_args(argv)
+    if args.w3_native_supervision and (
+        args.wg_variant != "w3" or args.answer_90_10 or args.dataset != "pathvqa"
+        or args.visual_prompt_mode != "split18" or not args.correct_loss_accumulation
+    ):
+        parser.error("--w3-native-supervision requires W3 PathVQA split18, corrected accumulation and no --answer-90-10")
+    if args.wg_variant and (args.write_head or args.cosine_qk or args.value_variant
+                            or not (args.answer_90_10 or args.w3_native_supervision)
                             or args.head_learning_rates or args.read_write_learning_rate != 3e-4):
-        parser.error("WG variants require stage-one 90/10, original attention and shared LR 3e-4")
+        parser.error("WG requires explicit supervision, original attention and shared LR 3e-4")
     if args.value_variant and (args.write_head or args.cosine_qk or not args.answer_90_10
                                or args.head_learning_rates or args.read_write_learning_rate != 3e-4):
         parser.error("E variants require stage-one 90/10, original attention and shared LR 3e-4")
@@ -660,6 +668,11 @@ def main() -> int:
     read_write_modes = {"split18", "c_qmap", "c_image_only", "c_no_visual", "evidence_token"}
     if args.read_write_learning_rate != 1e-4 and args.visual_prompt_mode not in read_write_modes:
         raise ValueError("--read-write-learning-rate requires the complete V1 read/write head")
+    return args, head_config, loss_policy, save_epochs
+
+
+def main() -> int:
+    args, head_config, loss_policy, save_epochs = parse_training_args()
     print("[V1_RUNTIME] " + json.dumps({
         "experiment": args.experiment_name,
         "dataset": args.dataset,

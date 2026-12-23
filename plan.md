@@ -990,5 +990,8 @@ bash run_w3_retrained_sweep.sh。固定 WG/20261221_115122_7160/w3 seed44 epoch5
 ## W3-F 单组重训，2026-12-22 已完成
 bash run_stage1_wg_pathvqa.sh --w3f-only。PathVQA seed44/data42，保持阶段一 W3 初始化、6/8/6 分组及 λ=0.5，仅分组残差 detach。90/10 监督，读写 LR 3e-4，batch2 累积16，保存 epoch 3/4/5，epoch5 带短答和无指令完整 Validation，对照 W3 与 V1。输出 pathvqa/outputs/阶段一/WG/<时间戳_PID>/w3f/。保留机器。
 
-## 返修第一批，待用户启动
+## 返修第一批，2026-12-23 前三组完成，W3 seed46 训练中（20261223_111249_3868）
 bash run_stage1_wg_pathvqa.sh --revision-batch1 --shutdown。PathVQA，按 V1-90 seed45、W3-90 seed45、V1-90 seed46、W3-90 seed46、W3 原始 token 均值监督 seed44 串行，data42，读写3e-4，batch2累积16，保存3/4/5轮，每组epoch5带短答及无指令 Validation，raw greedy 32。输出 pathvqa/outputs/阶段一/WG/<时间戳_PID>/。正常完成或报错写状态后关机，STOP 保留机器。
+
+## 2026-12-23 晚调整，W3 seed44 三项消融
+取消上一批第五组原始监督及自动关机。bash run_w3_ablation_seed44.sh 等待旧批次释放 WG 锁，核验 W3-90 seed46 单组成功及两份 6259 题验证摘要。串行 C-qmap（共享 Query）、C-gate（共享层 logits）、Image-only（两者共享并移除提示分支问题编码器）。固定 PathVQA seed44/data42，W3 6/8/6 λ=0.5，90/10，读写 3e-4，batch2 累积16，保存 3/4/5 轮，仅第 5 轮短答 Validation raw greedy 32。与相同协议 W3 seed44 配对。输出 pathvqa/outputs/阶段一/WG/after_20261223_111249_3868_seed44/。失败即停，全程保留开机。

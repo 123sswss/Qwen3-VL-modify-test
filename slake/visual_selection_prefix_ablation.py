@@ -9,11 +9,12 @@ import torch
 from torch import nn
 
 from slake.visual_selection_prefix import (
-    CONFIG_NAME, WEIGHTS_NAME, EXPECTED_GROUP_COUNTS, VisualSelectionPrefixModel,
+    CONFIG_NAME, WEIGHTS_NAME, EXPECTED_GROUP_COUNTS, VisualSelectionPrefixModel, WG_CONFIG,
 )
 
 EXPECTED_TOTALS = {"c_static": 69_632, "c_qmap": 1_815_811, "c_no_visual": 1_846_531,
-                   "c_image_only":1_470_339}
+                   "c_image_only":1_470_339, "c_gate": 1_864_579}
+W3_ABLATIONS = ("c_qmap", "c_gate", "c_image_only")
 QUESTION_MODULES = ("text_projection", "question_depthwise", "question_pointwise", "question_norm", "question_pool")
 DYNAMIC_MODULES = (
     "text_projection", "question_depthwise", "question_pointwise", "question_norm",
@@ -46,6 +47,8 @@ class V1AblationModel(VisualSelectionPrefixModel):
         if self.ablation_mode == "c_static":
             for name in DYNAMIC_MODULES:
                 delattr(self, name)
+        elif self.ablation_mode == "c_gate":
+            self.layer_gate = SharedLayerLogits(self.layer_gate.bias)
         elif self.ablation_mode in ("c_qmap", "c_image_only"):
             self.query_heads = nn.ModuleList(SharedMapQuery(head.bias) for head in self.query_heads)
             if self.ablation_mode == "c_image_only":
@@ -82,7 +85,7 @@ class V1AblationModel(VisualSelectionPrefixModel):
                 if self.ablation_mode in ("c_qmap","c_image_only") else None
             ),
         }
-        if self.ablation_mode == "c_image_only":
+        if self.ablation_mode in ("c_image_only", "c_gate"):
             self.initialization_audit["layer_logits_initialization"] = "same_seed_parent_layer_gate_bias_clone"
             self.initialization_audit["layer_logits"] = self.layer_gate.logits.detach().cpu().tolist()
         for handle in self._first_grad_handles:
@@ -95,7 +98,15 @@ class V1AblationModel(VisualSelectionPrefixModel):
 
     @property
     def method_name(self):
-        return "visual_selection_prefix_" + self.ablation_mode
+        suffix = "_w3" if hasattr(self, "wg_variant") else ""
+        return "visual_selection_prefix_" + self.ablation_mode + suffix
+
+    def install_wg(self, variant):
+        if variant != "w3" or self.ablation_mode not in W3_ABLATIONS or hasattr(self, "wg_variant"):
+            raise ValueError("Unsupported WG ablation")
+        # W3 only changes the inherited prefix projection at forward time.
+        self.wg_variant = variant
+        self._audit_parameters()
 
     def trainable_parameter_groups(self):
         if not self._ablation_ready:
@@ -130,6 +141,8 @@ class V1AblationModel(VisualSelectionPrefixModel):
         expected = dict(EXPECTED_GROUP_COUNTS)
         if self.ablation_mode == "c_static":
             expected = {k: expected[k] for k in ("p20", "visual_s8", "visual_av10")}
+        elif self.ablation_mode == "c_gate":
+            expected["layer_condition"] -= 384
         elif self.ablation_mode == "c_no_visual":
             expected.pop("visual_s8")
             expected.pop("visual_av10")
@@ -169,6 +182,8 @@ class V1AblationModel(VisualSelectionPrefixModel):
                   "prefix_tokens": 20, "visual_tokens": [] if self.ablation_mode == "c_no_visual" else [8, 10],
                   "trainable_parameters": self._audit_parameters(),
                   "initialization_audit": self.initialization_audit}
+        if hasattr(self, "wg_variant"):
+            config.update(wg_variant=self.wg_variant, wg_config=WG_CONFIG[self.wg_variant])
         (path / CONFIG_NAME).write_text(json.dumps(config, indent=2), encoding="utf-8")
         torch.save({n: p.detach().cpu() for n, p in self.named_parameters() if p.requires_grad}, path / WEIGHTS_NAME)
 
@@ -209,8 +224,13 @@ class SharedLayerLogits(nn.Module):
         return self.logits.unsqueeze(0).expand(u.shape[0],-1)
 
 
+class V1GateModel(V1AblationModel):
+    ablation_mode = "c_gate"
+
+
 class V1ImageOnlyModel(V1AblationModel):
     ablation_mode = "c_image_only"
 
 
-ABLATION_CLASSES = {cls.ablation_mode: cls for cls in (V1StaticModel, V1QMapModel, V1NoVisualModel,V1ImageOnlyModel)}
+ABLATION_CLASSES = {cls.ablation_mode: cls for cls in (
+    V1StaticModel, V1QMapModel, V1NoVisualModel, V1ImageOnlyModel, V1GateModel)}

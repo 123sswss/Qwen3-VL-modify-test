@@ -46,7 +46,7 @@ class _Vision(nn.Module):
     def forward(self, hidden, grid_thw):
         self.calls += 1
         self.last_grid = grid_thw
-        cu = torch.tensor([0, hidden.shape[0]], dtype=torch.int32)
+        cu = torch.cat([grid_thw.new_zeros(1), grid_thw.prod(1).cumsum(0)]).int()
         pos = (torch.ones_like(hidden), torch.zeros_like(hidden))
         for block in self.blocks:
             hidden = block(hidden, cu_seqlens=cu, position_embeddings=pos)

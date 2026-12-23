@@ -29,7 +29,7 @@ from slake.visual_selection_offset import VisualSelectionOffsetModel
 from slake.visual_selection_prefix import EXPECTED_TRAINABLE, VisualSelectionPrefixModel, VALUE_TOTALS, WG_TOTALS
 from slake.visual_selection_write_heads import TOTALS, install_head
 from slake.visual_selection_prefix_v20 import VisualSelectionPrefixV20Model
-from slake.visual_selection_prefix_ablation import ABLATION_CLASSES, EXPECTED_TOTALS
+from slake.visual_selection_prefix_ablation import ABLATION_CLASSES, EXPECTED_TOTALS, W3_ABLATIONS
 from slake.visual_selection_prefix_direct import (
     EXPECTED_TRAINABLE_DIRECT,
     VisualSelectionPrefixDirectModel,
@@ -294,7 +294,9 @@ def real_batch_preflight(
         required = tuple(name for name in required if not name.startswith("query_heads.")) + tuple(
             f"query_heads.{i}.query" for i in range(3)
         )
-    if mode == "c_image_only":
+    elif mode == "c_gate":
+        required = tuple(n for n in required if n != "layer_gate.weight") + ("layer_gate.logits",)
+    elif mode == "c_image_only":
         required = tuple(name for name in required if not name.startswith(
             ("text_projection.","question_","layer_gate.","query_heads."))) + (
             "layer_gate.logits",) + tuple(f"query_heads.{i}.query" for i in range(3))
@@ -322,6 +324,13 @@ def real_batch_preflight(
                     raise RuntimeError("C-qmap retains question-to-query gradient")
             path_audit["question_to_map_query_disconnected"] = True
             path_audit["question_layer_gate_gradient_positive"] = model.first_backward_gradients["layer_gate.weight"] > 0
+        elif mode == "c_gate":
+            u = model.layer_gate.logits.new_zeros((2, 128), requires_grad=True)
+            if not torch.equal(model.layer_gate(u), model.layer_gate(u + 1)) or (
+                torch.autograd.grad(model.layer_gate(u).sum(), u, allow_unused=True)[0] is not None
+            ):
+                raise RuntimeError("C-gate retains question-to-gate dependency")
+            path_audit["question_to_layer_gate_disconnected"] = True
         elif mode == "c_image_only":
             from slake.visual_selection_prefix_ablation import QUESTION_MODULES
             if any(hasattr(model,name) for name in QUESTION_MODULES):
@@ -602,7 +611,7 @@ def parse_training_args(argv=None):
         choices=(
             "split18", "unified20", "deep5_l16_23",
             "deep20_split_lr_l16_23", "direct_summary", "evidence_token",
-            "c_static", "c_qmap", "c_no_visual", "c_image_only", "v20",
+            "c_static", "c_qmap", "c_gate", "c_no_visual", "c_image_only", "v20",
         ),
         default="split18",
     )
@@ -650,9 +659,10 @@ def parse_training_args(argv=None):
             parser.error("--head-learning-rates requires PathVQA split18")
         head_config = {"value_projection_learning_rate": args.head_learning_rates[0],
                        "prefix_output_learning_rate": args.head_learning_rates[1]}
-    if args.answer_90_10 and (args.dataset != "pathvqa" or args.visual_prompt_mode != "split18"
+    w3_ablation = args.wg_variant == "w3" and args.visual_prompt_mode in W3_ABLATIONS
+    if args.answer_90_10 and (args.dataset != "pathvqa" or not (args.visual_prompt_mode == "split18" or w3_ablation)
                               or not args.correct_loss_accumulation):
-        parser.error("--answer-90-10 requires PathVQA, split18 and --correct-loss-accumulation")
+        parser.error("--answer-90-10 requires PathVQA, split18 or W3 ablation and --correct-loss-accumulation")
     loss_policy = ({"answer_mean": ANSWER_WEIGHT, "im_end": STOP_WEIGHT,
                     "template_newlines": 0, "reduction": "mean_per_example"}
                    if args.answer_90_10 else "native_token_mean")
@@ -665,7 +675,7 @@ def parse_training_args(argv=None):
         raise ValueError(f"save epochs must be within [1,{args.epochs}]: {save_epochs}")
     if args.visual_prompt_mode != "split18" and args.visual_av10_learning_rate != 1e-4:
         raise ValueError("--visual-av10-learning-rate only applies to split18")
-    read_write_modes = {"split18", "c_qmap", "c_image_only", "c_no_visual", "evidence_token"}
+    read_write_modes = {"split18", "c_qmap", "c_gate", "c_image_only", "c_no_visual", "evidence_token"}
     if args.read_write_learning_rate != 1e-4 and args.visual_prompt_mode not in read_write_modes:
         raise ValueError("--read-write-learning-rate requires the complete V1 read/write head")
     return args, head_config, loss_policy, save_epochs
@@ -731,7 +741,7 @@ def main() -> int:
     }[args.visual_prompt_mode]
     if args.value_variant:
         expected_trainable = VALUE_TOTALS[args.value_variant]
-    if args.wg_variant:
+    if args.wg_variant and args.visual_prompt_mode == "split18":
         expected_trainable = WG_TOTALS[args.wg_variant]
     if sum(counts.values()) != expected_trainable:
         raise RuntimeError("V1 parameter total changed")

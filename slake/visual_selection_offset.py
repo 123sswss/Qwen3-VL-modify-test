@@ -450,6 +450,7 @@ class VisualSelectionOffsetModel(nn.Module):
         if set(features) != {*layers, "value"}:
             raise RuntimeError(f"Selection expected layers {layers} and native Value, got {set(features)}")
         reading = getattr(self, "token_reading", None)
+        spatial = getattr(self, "spatial_reading", None)
         if reading:
             tokens, _, pool_logits = self._question_tokens(question, valid)
             u = (pool_logits.softmax(dim=-1).unsqueeze(-1) * tokens).sum(dim=1)
@@ -499,6 +500,7 @@ class VisualSelectionOffsetModel(nn.Module):
                 q = torch.nn.functional.normalize(q.float(), dim=-1, eps=1e-6)
                 key_norms = []
             summaries = []
+            references = []
             entropies, top_mass = [], []
             merged_maps = []
             for b, (h, value) in enumerate(zip(segments, values)):
@@ -513,6 +515,10 @@ class VisualSelectionOffsetModel(nn.Module):
                     keys = torch.nn.functional.normalize(keys.float(), dim=-1, eps=1e-6)
                     logits = (keys * q[b]).sum(dim=-1) * scales[li]
                 if not reading:
+                    if spatial == "d":
+                        head = self.match_heads[li]
+                        joint = head["key"](keys) + head["question"](u[b])
+                        logits = logits + head["score"](joint.tanh()).squeeze(-1)
                     patch_prob = logits.softmax(dim=0)
                 merged_prob = patch_prob.reshape(-1, 4).sum(dim=1)
                 if getattr(self, "diagnostic_uniform_maps", False):
@@ -521,6 +527,12 @@ class VisualSelectionOffsetModel(nn.Module):
                     merged_prob.sum(), merged_prob.new_tensor(1.0), atol=1e-4
                 ):
                     raise RuntimeError("V0 patch-to-Value map lost probability or image alignment")
+                if spatial == "e":
+                    ref_logits = (keys * self.reference_queries[li]).sum(-1) / math.sqrt(QUESTION_WIDTH)
+                    ref_prob = ref_logits.softmax(0).reshape(-1, 4).sum(1)
+                    references.append((ref_prob[:, None] * value).sum(0))
+                    if probe is not None:
+                        probe.setdefault(f"reference_map{layer}", []).append(ref_prob.detach().cpu())
                 if variant == "e4b":
                     patch_value = torch.nn.functional.layer_norm(h, (1024,), eps=1e-6)
                     summaries.append((patch_prob[:, None] * patch_value).sum(dim=0))
@@ -542,7 +554,16 @@ class VisualSelectionOffsetModel(nn.Module):
                     p.detach().float().cpu().clone() for p in merged_maps
                 ]
                 probe[f"summary{layer}"] = z.detach().float().cpu().clone()
-            if getattr(self, "write_head", None) in ("d1", "d3"):
+            if spatial == "e":
+                ref = torch.stack(references)
+                # Non-affine normalization keeps a zero spatial difference exactly zero.
+                delta = torch.nn.functional.layer_norm(z - ref, (2560,), eps=1e-5)
+                fused = self.value_norms[li](ref) + self.delta_scale * delta
+                block = self.value_blocks[li](fused) * beta[:, li, None]
+                diagnostics[f"layer{layer}_delta_rms"] = (z - ref).detach().square().mean().sqrt()
+                if probe is not None:
+                    probe[f"reference_summary{layer}"] = ref.detach().cpu()
+            elif getattr(self, "write_head", None) in ("d1", "d3"):
                 block = self.value_norms[li](z)
             else:
                 block = self.value_blocks[li](self.value_norms[li](z)) * beta[:, li, None]

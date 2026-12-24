@@ -32,15 +32,18 @@ class WGTest(unittest.TestCase):
 
     def test_w3_ablations(self):
         from pathvqa.train_visual_selection_prefix import real_batch_preflight
-        for mode in ("c_qmap", "c_gate", "c_image_only", "a1", "a2"):
+        for mode in ("c_qmap", "c_gate", "c_image_only", "a1", "a2", "e", "d"):
             with self.subTest(mode=mode), tempfile.TemporaryDirectory() as folder:
                 torch.random.default_generator.manual_seed(44)
                 token_mode = mode in ("a1", "a2")
+                spatial = mode in ("e", "d")
                 model = construct_with_v0_initialization_audit(
-                    _Base().bfloat16(), 44, Path(folder), visual_prompt_mode="split18" if token_mode else mode)
+                    _Base().bfloat16(), 44, Path(folder), visual_prompt_mode="split18" if token_mode or spatial else mode)
                 model.install_wg("w3")
                 if token_mode:
                     model.install_token_reading(mode)
+                if spatial:
+                    model.install_spatial_reading(mode)
                 batch = {k: torch.cat([v, v]) for k, v in _batch().items()}
                 batch["question_source_ids"][1, 0] = 17
                 batch["labels"][:, -2] = 14
@@ -67,12 +70,19 @@ class WGTest(unittest.TestCase):
                 self.assertEqual(restored.wg_variant, "w3")
                 if token_mode:
                     self.assertEqual(restored.token_reading, mode)
+                if spatial:
+                    self.assertEqual(restored.spatial_reading, mode)
                 for m in (model.eval(), restored):
                     m.diagnostic_probe = {}
                     m(**batch)
                 shift = model.diagnostic_probe["shift"]
                 self.assertEqual(shift.shape, (2, 20, 2560))
                 self.assertTrue(torch.equal(shift, restored.diagnostic_probe["shift"]))
+                if mode == "e":
+                    for layer in (5, 11, 17):
+                        maps = restored.diagnostic_probe[f"reference_map{layer}"]
+                        torch.testing.assert_close(maps[0], maps[1])
+                        torch.testing.assert_close(maps[0].sum(), torch.tensor(1.))
 
     def test_variants(self):
         for v,total in WG_TOTALS.items():

@@ -26,7 +26,7 @@ from pathvqa.pathvqa_official_eval import build_prompt
 from RSVQA.data_pipeline import RSVQADataCollator, RSVQALRDataset
 from slake.data_pipeline import SLAKEDataCollator, SLAKEDataset
 from slake.visual_selection_offset import VisualSelectionOffsetModel
-from slake.visual_selection_prefix import EXPECTED_TRAINABLE, VisualSelectionPrefixModel, VALUE_TOTALS, WG_TOTALS
+from slake.visual_selection_prefix import EXPECTED_TRAINABLE, VisualSelectionPrefixModel, VALUE_TOTALS, WG_TOTALS, SPATIAL_EXTRA
 from slake.visual_selection_write_heads import TOTALS, install_head
 from slake.visual_selection_prefix_v20 import VisualSelectionPrefixV20Model
 from slake.visual_selection_prefix_ablation import ABLATION_CLASSES, EXPECTED_TOTALS, W3_ABLATIONS
@@ -275,6 +275,11 @@ def real_batch_preflight(
         required += ("map_logit_scales",)
     if hasattr(model, "visual_pool_gamma"):
         required += ("visual_pool_gamma",)
+    if hasattr(model, "reference_queries"):
+        required += ("reference_queries",)
+    if hasattr(model, "match_heads"):
+        required += tuple(f"match_heads.{i}.{part}.weight" for i in range(3)
+                          for part in ("key", "question", "score"))
     if "alpha" in groups:
         required += ("alpha",) + tuple(f"value_norms.{i}.weight" for i in range(3))
     else:
@@ -631,6 +636,7 @@ def parse_training_args(argv=None):
     parser.add_argument("--value-variant", choices=tuple(VALUE_TOTALS))
     parser.add_argument("--wg-variant", choices=tuple(WG_TOTALS))
     parser.add_argument("--token-reading", choices=("a1", "a2"))
+    parser.add_argument("--spatial-reading", choices=tuple(SPATIAL_EXTRA))
     parser.add_argument("--w3-native-supervision", action="store_true",
                         help="Use the original token-mean loss for the W3 control")
     heads = parser.add_mutually_exclusive_group()
@@ -639,6 +645,9 @@ def parse_training_args(argv=None):
     heads.add_argument("--head-learning-rates", type=float, nargs=2, metavar=("READ", "WRITE"),
                        choices=(1e-4, 3e-4), help="Separate value_blocks and prefix_output base LRs")
     args = parser.parse_args(argv)
+    if args.spatial_reading and (args.token_reading or args.wg_variant != "w3"
+                                 or args.visual_prompt_mode != "split18" or not args.answer_90_10):
+        parser.error("--spatial-reading requires W3 split18 90/10 without token reading")
     if args.token_reading and (args.wg_variant != "w3" or args.visual_prompt_mode != "split18"
                                or not args.answer_90_10):
         parser.error("--token-reading requires W3 split18 with --answer-90-10")
@@ -703,6 +712,7 @@ def main() -> int:
         "value_variant": args.value_variant,
         "wg_variant": args.wg_variant,
         "token_reading": args.token_reading,
+        "spatial_reading": args.spatial_reading,
         "loss_policy": loss_policy,
         "epochs": args.epochs,
         "save_epochs": save_epochs,
@@ -737,6 +747,8 @@ def main() -> int:
         model.install_wg(args.wg_variant)
     if args.token_reading:
         model.install_token_reading(args.token_reading)
+    if args.spatial_reading:
+        model.install_spatial_reading(args.spatial_reading)
     counts = model._audit_parameters()
     expected_trainable = {
         "split18": TOTALS.get(args.write_head, EXPECTED_TRAINABLE + (3 if args.cosine_qk else 0)),
@@ -752,6 +764,7 @@ def main() -> int:
         expected_trainable = VALUE_TOTALS[args.value_variant]
     if args.wg_variant and args.visual_prompt_mode == "split18":
         expected_trainable = WG_TOTALS[args.wg_variant]
+        expected_trainable += SPATIAL_EXTRA.get(args.spatial_reading, 0)
         if args.token_reading == "a2":
             expected_trainable += 3
     if sum(counts.values()) != expected_trainable:

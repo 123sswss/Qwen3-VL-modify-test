@@ -1003,3 +1003,10 @@ bash run_stage1_wg_pathvqa.sh --revision-batch1 --shutdown。PathVQA，按 V1-90
 
 ## 2026-12-24 W3 词级读取 seed44
 bash run_w3_token_reading_seed44.sh 串行 A1（每词独立空间 softmax 后按原文本权重融合）和 A2（每层以温度1的 log-mean-exp 匹配度修正词权重，三个可学习系数初值1）。Gate 使用原文本摘要，W3 6/8/6 λ=0.5。PathVQA seed44/data42，90/10，读写3e-4，batch2累积16，训练5轮，保存3/4/5，仅第5轮无额外指令 Validation raw greedy32。输出 pathvqa/outputs/阶段一/WG/token_reading_<时间戳_PID>/{a1,a2}/。失败即停，保持开机。
+
+2026-12-24 13:35:27 A1 完成，A2 已串行启动，目录 token_reading_20261224_103011_45330。
+
+2026-12-24 16:38:31 A2 和串行队列均成功结束，保留开机。
+
+## 2026-12-24 W3 空间读取 E → D
+bash run_w3_token_reading_seed44.sh --spatial-ed。E 每层共享参考 Query 克隆原查询头偏置，通用摘要经原 LN，问题摘要减通用摘要经无仿射 LN，系数0.25，共用 Value 投影，新增384参数。D 独立从 W3 初始配置重训，原点积加 32 维 tanh 图文匹配标量，新增24768参数。两组均 PathVQA seed44/data42，W3 6/8/6 λ=0.5，90/10，读写3e-4，batch2累积16，保存3/4/5，仅第5轮无指令 Validation raw greedy32。pathvqa/outputs/阶段一/WG/spatial_reading_<时间戳_PID>/{e,d}/。E 验证成功直接启动 D，用户决定是否提前停止 D，结束保留开机。

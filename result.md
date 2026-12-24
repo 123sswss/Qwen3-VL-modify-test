@@ -787,3 +787,9 @@ PathVQA Validation seed44 epoch5，W3 61.1599%，C-qmap 60.7925%，C-gate 59.913
 
 ## 2026-12-24 09:56 无指令三组完成
 PathVQA Validation seed44 epoch5，Image-only 60.8084%，W3 高0.3515pp（图像配对95%区间跨零），Where 同分。单开动态 Query −0.8947pp，单开动态 Gate −0.0160pp，两者交互 +1.2622pp。单 seed 下存在正交互迹象，净提升仍待复现。
+
+## 2026-12-24 A1 seed44 完成
+PathVQA 无指令 Validation 第5轮 A1 60.8723%，较 W3 −0.2876pp，较 C-qmap +0.0799pp。Where 77.0171%，分别净多6题、3题，配对区间均跨零。保留 W3 对照，等待 A2。
+
+## 2026-12-24 A2 seed44 完成
+PathVQA 无指令 Validation 第5轮 A2 60.4090%，较 W3 −0.7509pp，较 A1 −0.4633pp。Where 77.2616%，较 W3 净多7题、A1 多1题，区间均跨零。该种子下优先保留 W3。

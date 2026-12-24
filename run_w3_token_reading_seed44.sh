@@ -1,7 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
-[[ $# == 0 ]] || exit 2
+modes=(a1 a2)
+reading=token
+if [[ $# == 1 && $1 == --spatial-ed ]]; then
+  modes=(e d)
+  reading=spatial
+elif (( $# )); then
+  exit 2
+fi
 export PYTHONUNBUFFERED=1
 PY="${V1_PYTHON:-/root/miniconda3/bin/python}"
 MODEL="${MMRL_MODEL_PATH:-/root/autodl-tmp/model}"
@@ -10,7 +17,7 @@ ROOT=pathvqa/outputs/阶段一/WG
 mkdir -p "$ROOT"
 exec 9>>"$ROOT/.run.lock"
 flock -n 9 || { echo "WG suite already active"; exit 1; }
-SUITE="$ROOT/token_reading_$(date +%Y%m%d_%H%M%S)_$$"
+SUITE="$ROOT/${reading}_reading_$(date +%Y%m%d_%H%M%S)_$$"
 mkdir "$SUITE"
 echo "[TOKEN_SUITE] $SUITE"
 stage=starting
@@ -29,7 +36,6 @@ mark() {
   echo "$stage" > "$SUITE/current"
   echo "[W3] $stage $(date -Is)"
 }
-modes=(a1 a2)
 printf '%s\n' "${modes[@]}" > "$SUITE/order.txt"
 printf 'pid=%s\ncommit=%s\nshutdown=0\n' "$$" "$(git rev-parse HEAD)" > "$SUITE/config.txt"
 check_eval() {
@@ -52,7 +58,7 @@ for mode in "${modes[@]}"; do
   step train -m pathvqa.train_visual_selection_prefix --dataset pathvqa \
     --model-path "$MODEL" --data-root "$DATA" --output-dir "$out" \
     --experiment-name "pathvqa_w3_${mode}_answer90_stop10_lr3e4_5ep_seed44" \
-    --visual-prompt-mode split18 --token-reading "$mode" --read-write-learning-rate 3e-4 \
+    --visual-prompt-mode split18 "--${reading}-reading" "$mode" --read-write-learning-rate 3e-4 \
     --model-seed 44 --epochs 5 --save-epochs 3 4 5 --wg-variant w3 --answer-90-10 \
     --batch-size 2 --gradient-accumulation 16 --correct-loss-accumulation
   step eval_validation_no_instruction -m pathvqa.pathvqa_official_eval --backend visual-selection-prefix \

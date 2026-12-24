@@ -23,6 +23,7 @@ from slake.visual_selection_offset import (
 CONFIG_NAME = "visual_selection_prefix_config.json"
 WEIGHTS_NAME = "visual_selection_prefix.pt"
 EXPECTED_TRAINABLE = 1_864_963
+SPATIAL_EXTRA = {"e": 3 * 128, "d": 3 * (2 * 128 * 32 + 32 + 32)}
 WG_TOTALS = {"w3": EXPECTED_TRAINABLE, "w3f": EXPECTED_TRAINABLE,
              "g1": EXPECTED_TRAINABLE, "g2": EXPECTED_TRAINABLE + 128}
 WG_METHODS = {f"visual_selection_prefix_p20_v1_{k}": k for k in WG_TOTALS}
@@ -168,6 +169,28 @@ class VisualSelectionPrefixModel(nn.Module):
             self._install_first_backward_hooks()
         self._audit_parameters()
 
+    def install_spatial_reading(self, mode):
+        if self.method_name != "visual_selection_prefix_p20_v1_w3" or mode not in SPATIAL_EXTRA:
+            raise ValueError("Spatial reading requires unmodified W3")
+        self.spatial_reading = mode
+        self.method_name += "_" + mode
+        if mode == "e":
+            self.reference_queries = nn.Parameter(torch.stack(
+                [head.bias.detach() for head in self.query_heads]))
+            self.delta_scale = 0.25
+        else:
+            with torch.random.fork_rng(devices=[]):
+                self.match_heads = nn.ModuleList(nn.ModuleDict({
+                    "key": nn.Linear(128, 32),
+                    "question": nn.Linear(128, 32, bias=False),
+                    "score": nn.Linear(32, 1, bias=False),
+                }) for _ in LAYERS).to(self.p20.device)
+        for handle in self._first_grad_handles:
+            handle.remove()
+        self._first_grad_handles.clear()
+        self._install_first_backward_hooks()
+        self._audit_parameters()
+
     def install_value_variant(self, variant):
         if self.method_name != "visual_selection_prefix_p20_v1" or variant not in VALUE_TOTALS:
             raise ValueError("Value variants require original split18 V1")
@@ -218,6 +241,10 @@ class VisualSelectionPrefixModel(nn.Module):
             groups["question_context"].extend(self.gate_pool.parameters())
         if hasattr(self, "visual_pool_gamma"):
             groups["maps"].append(self.visual_pool_gamma)
+        if hasattr(self, "reference_queries"):
+            groups["maps"].append(self.reference_queries)
+        if hasattr(self, "match_heads"):
+            groups["maps"].extend(self.match_heads.parameters())
         return groups
 
     def _audit_parameters(self) -> dict[str, int]:
@@ -236,6 +263,9 @@ class VisualSelectionPrefixModel(nn.Module):
         elif head == "d3":
             expected.update(layer_condition=555_907, prefix_output=412_160)
         total = TOTALS.get(head, EXPECTED_TRAINABLE + expected.get("map_logit_scales", 0))
+        if hasattr(self, "spatial_reading"):
+            expected["maps"] += SPATIAL_EXTRA[self.spatial_reading]
+            total += SPATIAL_EXTRA[self.spatial_reading]
         if hasattr(self, "visual_pool_gamma"):
             expected["maps"] += len(LAYERS)
             total += len(LAYERS)
@@ -436,6 +466,12 @@ class VisualSelectionPrefixModel(nn.Module):
                           value_width=1024 if self.value_variant == "e4b" else 2560)
         if hasattr(self, "wg_variant"):
             config.update(wg_variant=self.wg_variant, wg_config=WG_CONFIG[self.wg_variant])
+        if hasattr(self, "spatial_reading"):
+            config.update(spatial_reading=self.spatial_reading)
+            if self.spatial_reading == "e":
+                config.update(delta_scale=self.delta_scale)
+            else:
+                config.update(match_width=32)
         if hasattr(self, "token_reading"):
             config.update(token_reading=self.token_reading)
             if self.token_reading == "a2":

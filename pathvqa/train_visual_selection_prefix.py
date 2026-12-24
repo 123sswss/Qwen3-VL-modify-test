@@ -26,7 +26,8 @@ from pathvqa.pathvqa_official_eval import build_prompt
 from RSVQA.data_pipeline import RSVQADataCollator, RSVQALRDataset
 from slake.data_pipeline import SLAKEDataCollator, SLAKEDataset
 from slake.visual_selection_offset import VisualSelectionOffsetModel
-from slake.visual_selection_prefix import EXPECTED_TRAINABLE, VisualSelectionPrefixModel, VALUE_TOTALS, WG_TOTALS, SPATIAL_EXTRA
+from slake.visual_selection_prefix import (EXPECTED_TRAINABLE, VisualSelectionPrefixModel,
+                                           VALUE_TOTALS, WG_TOTALS, SPATIAL_EXTRA, SINGLE17_REMOVED)
 from slake.visual_selection_write_heads import TOTALS, install_head
 from slake.visual_selection_prefix_v20 import VisualSelectionPrefixV20Model
 from slake.visual_selection_prefix_ablation import ABLATION_CLASSES, EXPECTED_TOTALS, W3_ABLATIONS
@@ -269,7 +270,8 @@ def real_batch_preflight(
         "text_projection.weight", "question_depthwise.weight", "question_pointwise.weight",
         "question_pool.weight", "layer_gate.weight",
     ) + tuple(
-        f"{prefix}.{i}.weight" for prefix in ("query_heads", "key_heads") for i in range(3)
+        f"{prefix}.{i}.weight" for prefix in ("query_heads", "key_heads")
+        for i in range(len(model.query_heads) if getattr(model, "single17", False) else 3)
     )
     if "map_logit_scales" in groups:
         required += ("map_logit_scales",)
@@ -385,7 +387,15 @@ def v1b_generation_roundtrip_preflight(
     """Verify one prefix prefill, KV reuse, and checkpoint reload."""
     is_v20 = isinstance(model,VisualSelectionPrefixV20Model)
     standard_prefix = bool(getattr(model,"ablation_mode",None)) or is_v20
-    if dataset_name == "rsvqa_lr":
+    if dataset_name == "slake":
+        from PIL import Image
+        row = next(x for x in json.loads((data_root/"train.json").read_text(encoding="utf-8"))
+                   if x["q_lang"] == "en" and x["answer"].strip())
+        row["question_id"] = row["qid"]
+        with Image.open(data_root/"imgs"/row["img_name"]) as source:
+            image = source.convert("RGB")
+        prompt = row["question"].strip()
+    elif dataset_name == "rsvqa_lr":
         from RSVQA.data import load_rsvqa_lr_split
         from RSVQA.prompts import build_prompt as build_rsvqa_prompt
         from PIL import Image
@@ -636,6 +646,8 @@ def parse_training_args(argv=None):
     parser.add_argument("--value-variant", choices=tuple(VALUE_TOTALS))
     parser.add_argument("--wg-variant", choices=tuple(WG_TOTALS))
     parser.add_argument("--token-reading", choices=("a1", "a2"))
+    parser.add_argument("--single17", action="store_true")
+    parser.add_argument("--slake-english", action="store_true")
     parser.add_argument("--spatial-reading", choices=tuple(SPATIAL_EXTRA))
     parser.add_argument("--w3-native-supervision", action="store_true",
                         help="Use the original token-mean loss for the W3 control")
@@ -645,6 +657,14 @@ def parse_training_args(argv=None):
     heads.add_argument("--head-learning-rates", type=float, nargs=2, metavar=("READ", "WRITE"),
                        choices=(1e-4, 3e-4), help="Separate value_blocks and prefix_output base LRs")
     args = parser.parse_args(argv)
+    if args.single17 and (args.token_reading != "a1" or args.dataset != "pathvqa"):
+        parser.error("--single17 requires PathVQA A1")
+    if args.slake_english and not (
+        args.dataset == "slake" and args.wg_variant == "w3" and args.answer_90_10
+        and ((args.visual_prompt_mode == "split18" and args.token_reading == "a1")
+             or (args.visual_prompt_mode == "c_qmap" and not args.token_reading))
+    ):
+        parser.error("--slake-english requires W3 A1 or C-qmap with 90/10 supervision")
     if args.spatial_reading and (args.token_reading or args.wg_variant != "w3"
                                  or args.visual_prompt_mode != "split18" or not args.answer_90_10):
         parser.error("--spatial-reading requires W3 split18 90/10 without token reading")
@@ -675,9 +695,10 @@ def parse_training_args(argv=None):
         head_config = {"value_projection_learning_rate": args.head_learning_rates[0],
                        "prefix_output_learning_rate": args.head_learning_rates[1]}
     w3_ablation = args.wg_variant == "w3" and args.visual_prompt_mode in W3_ABLATIONS
-    if args.answer_90_10 and (args.dataset != "pathvqa" or not (args.visual_prompt_mode == "split18" or w3_ablation)
+    if args.answer_90_10 and ((args.dataset != "pathvqa" and not args.slake_english)
+                              or not (args.visual_prompt_mode == "split18" or w3_ablation)
                               or not args.correct_loss_accumulation):
-        parser.error("--answer-90-10 requires PathVQA, split18 or W3 ablation and --correct-loss-accumulation")
+        parser.error("--answer-90-10 requires a supported PathVQA or English SLAKE run and corrected accumulation")
     loss_policy = ({"answer_mean": ANSWER_WEIGHT, "im_end": STOP_WEIGHT,
                     "template_newlines": 0, "reduction": "mean_per_example"}
                    if args.answer_90_10 else "native_token_mean")
@@ -712,6 +733,7 @@ def main() -> int:
         "value_variant": args.value_variant,
         "wg_variant": args.wg_variant,
         "token_reading": args.token_reading,
+        "single17": args.single17, "slake_english": args.slake_english,
         "spatial_reading": args.spatial_reading,
         "loss_policy": loss_policy,
         "epochs": args.epochs,
@@ -747,6 +769,8 @@ def main() -> int:
         model.install_wg(args.wg_variant)
     if args.token_reading:
         model.install_token_reading(args.token_reading)
+    if args.single17:
+        model.install_single17()
     if args.spatial_reading:
         model.install_spatial_reading(args.spatial_reading)
     counts = model._audit_parameters()
@@ -764,6 +788,8 @@ def main() -> int:
         expected_trainable = VALUE_TOTALS[args.value_variant]
     if args.wg_variant and args.visual_prompt_mode == "split18":
         expected_trainable = WG_TOTALS[args.wg_variant]
+        if args.single17:
+            expected_trainable -= SINGLE17_REMOVED
         expected_trainable += SPATIAL_EXTRA.get(args.spatial_reading, 0)
         if args.token_reading == "a2":
             expected_trainable += 3
@@ -784,7 +810,7 @@ def main() -> int:
             processor=processor,
             questions_path=str(split_manifest),
             image_root=str(args.data_root / "imgs"),
-            languages=None,
+            languages=("en",) if args.slake_english else None,
             base_types=None,
             splits=("train",),
             ce_enabled=True,
@@ -809,9 +835,12 @@ def main() -> int:
         dataset_name = "RSVQA-LR"
         split_manifest = Path(source_dataset.manifest["source_files"]["questions"])
     dataset = RawQuestionDataset(source_dataset, processor.tokenizer, answer_90_10=args.answer_90_10)
+    languages = "en" if args.slake_english else "all"
+    if args.slake_english and (len(dataset) != 4918 or any(r["language"] != "en" for r in source_dataset.data)):
+        raise ValueError("Expected 4918 English SLAKE training examples with nonempty answers")
     collator = RawQuestionCollator(processor, base_collator=base_collator)
     print(
-        f"[V1_DATASET] dataset={dataset_name} split=train languages=all "
+        f"[V1_DATASET] dataset={dataset_name} split=train languages={languages} "
         f"samples={len(dataset)} manifest={split_manifest} data_seed={data_seed}",
         flush=True,
     )
@@ -823,7 +852,7 @@ def main() -> int:
         answer_90_10=args.answer_90_10,
     )
     if args.visual_prompt_mode in ("evidence_token","v20") or args.visual_prompt_mode in ABLATION_CLASSES:
-        if args.dataset not in {"pathvqa", "rsvqa_lr"}:
+        if args.dataset not in {"pathvqa", "rsvqa_lr"} and not args.slake_english:
             raise ValueError("V1B generation roundtrip is defined only for PathVQA")
         v1b_generation_roundtrip_preflight(
             model, processor, args.data_root,
@@ -882,7 +911,8 @@ def main() -> int:
         "experiment": args.experiment_name,
         "method": getattr(model, "method_name", "visual_selection_prefix_p20_v1"),
         "dataset": dataset_name, "model_seed": seed, "data_seed": data_seed,
-        "train_split": "train", "languages": "all",
+        "train_split": "train", "languages": languages, "training_examples": len(dataset),
+        "single17": args.single17,
         "train_manifest": str(split_manifest) if split_manifest is not None else None,
         "loss_policy": loss_policy,
         "answer_supervision": (

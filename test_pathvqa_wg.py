@@ -30,18 +30,41 @@ class WGTest(unittest.TestCase):
         for gamma in (None, torch.tensor(1.)):
             torch.testing.assert_close(read(q[:1].expand_as(q), k, pool, gamma), scores[0].softmax(0))
 
+    @torch.inference_mode()
+    def test_single17_equivalent_to_copying_final_map(self):
+        from slake.visual_selection_prefix import VisualSelectionPrefixModel
+        model = VisualSelectionPrefixModel(_Base(), init_seed=44).eval()
+        model.install_wg("w3")
+        model.install_token_reading("a1")
+        batch = _batch()
+        model.diagnostic_probe = {}
+        model(**batch)
+        maps = model.diagnostic_probe["map17"][0].repeat(3, 1)
+        model.diagnostic_probe = {"override_merged_maps": maps}
+        model(**batch)
+        expected = model.diagnostic_probe["shift"]
+        model.install_single17()
+        model.diagnostic_probe = {}
+        model(**batch)
+        self.assertEqual(sum(model._audit_parameters().values()), 1_565_699)
+        self.assertNotIn("map5", model.diagnostic_probe)
+        self.assertNotIn("map11", model.diagnostic_probe)
+        torch.testing.assert_close(model.diagnostic_probe["shift"], expected)
+
     def test_w3_ablations(self):
         from pathvqa.train_visual_selection_prefix import real_batch_preflight
-        for mode in ("c_qmap", "c_gate", "c_image_only", "a1", "a2", "e", "d"):
+        for mode in ("c_qmap", "c_gate", "c_image_only", "a1", "a2", "e", "d", "single17"):
             with self.subTest(mode=mode), tempfile.TemporaryDirectory() as folder:
                 torch.random.default_generator.manual_seed(44)
-                token_mode = mode in ("a1", "a2")
+                token_mode = mode in ("a1", "a2", "single17")
                 spatial = mode in ("e", "d")
                 model = construct_with_v0_initialization_audit(
                     _Base().bfloat16(), 44, Path(folder), visual_prompt_mode="split18" if token_mode or spatial else mode)
                 model.install_wg("w3")
                 if token_mode:
-                    model.install_token_reading(mode)
+                    model.install_token_reading("a1" if mode == "single17" else mode)
+                if mode == "single17":
+                    model.install_single17()
                 if spatial:
                     model.install_spatial_reading(mode)
                 batch = {k: torch.cat([v, v]) for k, v in _batch().items()}
@@ -69,7 +92,8 @@ class WGTest(unittest.TestCase):
                     restored = VisualSelectionPrefixInterface(folder, "stub").model
                 self.assertEqual(restored.wg_variant, "w3")
                 if token_mode:
-                    self.assertEqual(restored.token_reading, mode)
+                    self.assertEqual(restored.token_reading, "a1" if mode == "single17" else mode)
+                    self.assertEqual(getattr(restored, "single17", False), mode == "single17")
                 if spatial:
                     self.assertEqual(restored.spatial_reading, mode)
                 for m in (model.eval(), restored):

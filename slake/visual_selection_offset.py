@@ -303,7 +303,7 @@ class VisualSelectionOffsetModel(nn.Module):
         visual = self.base_model.model.visual
         for index in getattr(self,"selection_layers",LAYERS):
             def capture(_module, _args, output, layer=index):
-                if self._active:
+                if self._active and layer in getattr(self, "selection_layers", LAYERS):
                     if not torch.is_tensor(output):
                         raise TypeError(f"ViT layer {layer} did not return a tensor")
                     self._features[layer] = output
@@ -558,6 +558,16 @@ class VisualSelectionOffsetModel(nn.Module):
                     p.detach().float().cpu().clone() for p in merged_maps
                 ]
                 probe[f"summary{layer}"] = z.detach().float().cpu().clone()
+            if getattr(self, "single17", False):
+                # One spatial read, three original projections and question gates.
+                for branch in range(3):
+                    block = self.value_blocks[branch](self.value_norms[branch](z))
+                    blocks.append(block * beta[:, branch, None])
+                    diagnostics[f"branch{branch}_weight"] = beta[:, branch].mean().detach()
+                diagnostics["map17_entropy_norm"] = torch.stack(entropies).mean().detach()
+                diagnostics["map17_top_mass"] = torch.stack(top_mass).mean().detach()
+                diagnostics["layer17_summary_rms"] = z.square().mean().sqrt().detach()
+                return torch.cat(blocks, dim=-1), diagnostics
             if spatial == "e":
                 ref = torch.stack(references)
                 # Non-affine normalization keeps a zero spatial difference exactly zero.

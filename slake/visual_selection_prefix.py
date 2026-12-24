@@ -23,6 +23,7 @@ from slake.visual_selection_offset import (
 CONFIG_NAME = "visual_selection_prefix_config.json"
 WEIGHTS_NAME = "visual_selection_prefix.pt"
 EXPECTED_TRAINABLE = 1_864_963
+SINGLE17_REMOVED = 2 * (128 * 129 + 1024 * 128 + 2 * 1024)
 SPATIAL_EXTRA = {"e": 3 * 128, "d": 3 * (2 * 128 * 32 + 32 + 32)}
 WG_TOTALS = {"w3": EXPECTED_TRAINABLE, "w3f": EXPECTED_TRAINABLE,
              "g1": EXPECTED_TRAINABLE, "g2": EXPECTED_TRAINABLE + 128}
@@ -169,6 +170,21 @@ class VisualSelectionPrefixModel(nn.Module):
             self._install_first_backward_hooks()
         self._audit_parameters()
 
+    def install_single17(self):
+        if self.method_name != "visual_selection_prefix_p20_v1_w3_a1":
+            raise ValueError("Single-layer readout requires W3 A1")
+        # Start from the identical full initialization, retaining only the L17 reader.
+        self.selection_layers = (17,)
+        self.single17 = True
+        self.method_name += "_single17"
+        for name in ("query_heads", "key_heads", "key_norms"):
+            setattr(self, name, nn.ModuleList([getattr(self, name)[2]]))
+        for handle in self._first_grad_handles:
+            handle.remove()
+        self._first_grad_handles.clear()
+        self._install_first_backward_hooks()
+        self._audit_parameters()
+
     def install_spatial_reading(self, mode):
         if self.method_name != "visual_selection_prefix_p20_v1_w3" or mode not in SPATIAL_EXTRA:
             raise ValueError("Spatial reading requires unmodified W3")
@@ -263,6 +279,9 @@ class VisualSelectionPrefixModel(nn.Module):
         elif head == "d3":
             expected.update(layer_condition=555_907, prefix_output=412_160)
         total = TOTALS.get(head, EXPECTED_TRAINABLE + expected.get("map_logit_scales", 0))
+        if getattr(self, "single17", False):
+            expected["maps"] -= SINGLE17_REMOVED
+            total -= SINGLE17_REMOVED
         if hasattr(self, "spatial_reading"):
             expected["maps"] += SPATIAL_EXTRA[self.spatial_reading]
             total += SPATIAL_EXTRA[self.spatial_reading]
@@ -474,6 +493,8 @@ class VisualSelectionPrefixModel(nn.Module):
                 config.update(match_width=32)
         if hasattr(self, "token_reading"):
             config.update(token_reading=self.token_reading)
+            if getattr(self, "single17", False):
+                config.update(single17=True, output_branches=3)
             if self.token_reading == "a2":
                 config.update(visual_pool_gamma=self.visual_pool_gamma.detach().cpu().tolist(),
                               visual_pool_temperature=1.0)

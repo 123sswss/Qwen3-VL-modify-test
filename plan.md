@@ -1015,3 +1015,8 @@ bash run_w3_token_reading_seed44.sh --spatial-ed。E 每层共享参考 Query �
 
 ## 2026-12-24 D 后接 W3、A1 地图快筛
 bash run_map_screen_after_d.sh 等待 55778 释放锁并检查 D 和原队列成功退出。依次 W3、A1 seed44 第5轮，PathVQA Validation 复用 F1/F2 seed42 的96图673对，空指令 raw greedy32。M0 原始，M1 循环 11/17/5，M2 三路复制17，M3 三层等权平均，M4 同图同排列打乱三层，M5 同图配对问题地图。合并后替换，原 Gate 不变。输出 pathvqa/outputs/阶段一/WG/map_screen_after_55778/{w3,a1}/。仅冻结诊断，失败即停，保持开机。
+
+2026-12-24 D 22:55:22 完成，map_screen_after_55778 两模型六组 23:12:54 完成，均退出0，保留开机。
+
+## 2026-12-24 夜间四组 A1 训练
+bash run_a1_overnight_four.sh 一次串行 SLAKE English A1 seed44、SLAKE English W3 C-qmap seed44、PathVQA A1 seed45、PathVQA A1 single17 seed44。前两组英文训练4918题（原清单4919题，qid 1622 空答案由既有加载器跳过），验证1053题，英文训练/验证图像 SHA256 无交叉。最后一组保留原第17层读头，单摘要送入原三个投影和 Gate，1,565,699 参数（Key 无偏置）。统一 data42、W3 6/8/6 λ=0.5、90/10、读写3e-4、batch2累积16、5轮保存3/4/5，仅epoch5无额外指令 Validation raw greedy32。输出 pathvqa/outputs/阶段一/WG/overnight_<时间戳_PID>/，失败即停，保留开机。

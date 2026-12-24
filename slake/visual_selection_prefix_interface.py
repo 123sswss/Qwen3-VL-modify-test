@@ -68,6 +68,8 @@ class VisualSelectionPrefixInterface:
         elif config.get("token_reading"):
             self.model.install_wg(config["wg_variant"])
             self.model.install_token_reading(config["token_reading"])
+            if config.get("single17"):
+                self.model.install_single17()
         elif config.get("ablation_mode") and config.get("wg_variant"):
             self.model.install_wg(config["wg_variant"])
         elif method in WG_METHODS:

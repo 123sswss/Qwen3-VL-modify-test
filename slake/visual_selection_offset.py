@@ -521,6 +521,10 @@ class VisualSelectionOffsetModel(nn.Module):
                         logits = logits + head["score"](joint.tanh()).squeeze(-1)
                     patch_prob = logits.softmax(dim=0)
                 merged_prob = patch_prob.reshape(-1, 4).sum(dim=1)
+                if probe is not None and "override_merged_maps" in probe:
+                    if self.training or torch.is_grad_enabled() or len(segments) != 1:
+                        raise RuntimeError("Map audit requires frozen single-image inference")
+                    merged_prob = probe["override_merged_maps"][li].to(merged_prob)
                 if getattr(self, "diagnostic_uniform_maps", False):
                     merged_prob = torch.full_like(merged_prob, 1.0 / merged_prob.numel())
                 if merged_prob.shape[0] != value.shape[0] or not torch.allclose(

@@ -1010,3 +1010,8 @@ bash run_w3_token_reading_seed44.sh 串行 A1（每词独立空间 softmax 后�
 
 ## 2026-12-24 W3 空间读取 E → D
 bash run_w3_token_reading_seed44.sh --spatial-ed。E 每层共享参考 Query 克隆原查询头偏置，通用摘要经原 LN，问题摘要减通用摘要经无仿射 LN，系数0.25，共用 Value 投影，新增384参数。D 独立从 W3 初始配置重训，原点积加 32 维 tanh 图文匹配标量，新增24768参数。两组均 PathVQA seed44/data42，W3 6/8/6 λ=0.5，90/10，读写3e-4，batch2累积16，保存3/4/5，仅第5轮无指令 Validation raw greedy32。pathvqa/outputs/阶段一/WG/spatial_reading_<时间戳_PID>/{e,d}/。E 验证成功直接启动 D，用户决定是否提前停止 D，结束保留开机。
+
+2026-12-24 19:52:27 E 完成，D 已接续，目录 spatial_reading_20261224_164852_55778。
+
+## 2026-12-24 D 后接 W3、A1 地图快筛
+bash run_map_screen_after_d.sh 等待 55778 释放锁并检查 D 和原队列成功退出。依次 W3、A1 seed44 第5轮，PathVQA Validation 复用 F1/F2 seed42 的96图673对，空指令 raw greedy32。M0 原始，M1 循环 11/17/5，M2 三路复制17，M3 三层等权平均，M4 同图同排列打乱三层，M5 同图配对问题地图。合并后替换，原 Gate 不变。输出 pathvqa/outputs/阶段一/WG/map_screen_after_55778/{w3,a1}/。仅冻结诊断，失败即停，保持开机。

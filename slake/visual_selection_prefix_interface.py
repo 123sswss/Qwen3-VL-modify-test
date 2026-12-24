@@ -62,7 +62,10 @@ class VisualSelectionPrefixInterface:
         options = {"cosine_qk": True} if method == COSINE_QK_METHOD else {}
         self.model = model_class(base, init_seed=int(config["init_seed"]), **options)
         from slake.visual_selection_prefix import VALUE_METHODS, WG_METHODS
-        if config.get("ablation_mode") and config.get("wg_variant"):
+        if config.get("token_reading"):
+            self.model.install_wg(config["wg_variant"])
+            self.model.install_token_reading(config["token_reading"])
+        elif config.get("ablation_mode") and config.get("wg_variant"):
             self.model.install_wg(config["wg_variant"])
         elif method in WG_METHODS:
             self.model.install_wg(WG_METHODS[method])

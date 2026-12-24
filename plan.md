@@ -995,3 +995,11 @@ bash run_stage1_wg_pathvqa.sh --revision-batch1 --shutdown。PathVQA，按 V1-90
 
 ## 2026-12-23 晚调整，W3 seed44 三项消融
 取消上一批第五组原始监督及自动关机。bash run_w3_ablation_seed44.sh 等待旧批次释放 WG 锁，核验 W3-90 seed46 单组成功及两份 6259 题验证摘要。串行 C-qmap（共享 Query）、C-gate（共享层 logits）、Image-only（两者共享并移除提示分支问题编码器）。固定 PathVQA seed44/data42，W3 6/8/6 λ=0.5，90/10，读写 3e-4，batch2 累积16，保存 3/4/5 轮，仅第 5 轮短答 Validation raw greedy 32。与相同协议 W3 seed44 配对。输出 pathvqa/outputs/阶段一/WG/after_20261223_111249_3868_seed44/。失败即停，全程保留开机。
+
+## 2026-12-24 09:19 三组短答已完成，接续无指令推理
+复用 after_20261223_111249_3868_seed44 下 c_qmap、c_gate、c_image_only 的 epoch_5，依次执行 PathVQA Validation --no-instruction，raw greedy32，输出各组 eval_validation_no_instruction/epoch_5。no_instruction_queue 记录进度，失败即停，保留开机。
+
+2026-12-24 09:56:06 无指令三组全部完成，exit_code=0，保留开机。
+
+## 2026-12-24 W3 词级读取 seed44
+bash run_w3_token_reading_seed44.sh 串行 A1（每词独立空间 softmax 后按原文本权重融合）和 A2（每层以温度1的 log-mean-exp 匹配度修正词权重，三个可学习系数初值1）。Gate 使用原文本摘要，W3 6/8/6 λ=0.5。PathVQA seed44/data42，90/10，读写3e-4，batch2累积16，训练5轮，保存3/4/5，仅第5轮无额外指令 Validation raw greedy32。输出 pathvqa/outputs/阶段一/WG/token_reading_<时间戳_PID>/{a1,a2}/。失败即停，保持开机。

@@ -413,7 +413,7 @@ class VisualSelectionOffsetModel(nn.Module):
             valid[b, :vector.shape[0]] = True
         return padded, valid
 
-    def _question_summary(self, question, valid):
+    def _question_tokens(self, question, valid):
         x = self.text_projection(question)
         x = x * valid.unsqueeze(-1)
         conv = self.question_pointwise(torch.nn.functional.gelu(self.question_depthwise(x.transpose(1, 2))))
@@ -421,11 +421,27 @@ class VisualSelectionOffsetModel(nn.Module):
         normalized = self.question_norm(x)
         pool_logits = self.question_pool(normalized).squeeze(-1)
         pool_logits = pool_logits.masked_fill(~valid, -torch.inf)
+        return x, normalized, pool_logits
+
+    def _question_summary(self, question, valid):
+        x, normalized, pool_logits = self._question_tokens(question, valid)
         u = (pool_logits.softmax(dim=-1).unsqueeze(-1) * x).sum(dim=1)
         if hasattr(self, "gate_pool"):
             logits = self.gate_pool(normalized).squeeze(-1).masked_fill(~valid, -torch.inf)
             return u, (logits.softmax(dim=-1).unsqueeze(-1) * x).sum(dim=1)
         return u
+
+    @staticmethod
+    def _token_map(queries, keys, pool_logits, gamma=None):
+        # Keep both normalizations and their reduction in FP32 under Trainer autocast.
+        with torch.autocast(device_type=keys.device.type, enabled=False):
+            scores = queries.float() @ keys.float().T / math.sqrt(QUESTION_WIDTH)
+            weights = pool_logits.float()
+            if gamma is not None:
+                relevance = scores.logsumexp(dim=-1) - math.log(keys.shape[0])
+                weights = weights + gamma * relevance
+            # Pool probabilities, not logits: the latter would recover the original linear query.
+            return weights.softmax(dim=-1) @ scores.softmax(dim=-1)
 
     def _condition(self, question: torch.Tensor, valid: torch.Tensor, grid: torch.Tensor,
                    probe: dict[str, Any] | None = None):
@@ -433,7 +449,12 @@ class VisualSelectionOffsetModel(nn.Module):
         layers = getattr(self,"selection_layers",LAYERS)
         if set(features) != {*layers, "value"}:
             raise RuntimeError(f"Selection expected layers {layers} and native Value, got {set(features)}")
-        u = self._question_summary(question, valid)
+        reading = getattr(self, "token_reading", None)
+        if reading:
+            tokens, _, pool_logits = self._question_tokens(question, valid)
+            u = (pool_logits.softmax(dim=-1).unsqueeze(-1) * tokens).sum(dim=1)
+        else:
+            u = self._question_summary(question, valid)
         if hasattr(self, "gate_pool"):
             u, gate_u = u
         elif getattr(self, "wg_variant", None) == "g1":
@@ -471,7 +492,7 @@ class VisualSelectionOffsetModel(nn.Module):
             if h_all.shape[0] != sum(patches):
                 raise RuntimeError(f"ViT layer {layer} contains unexpected prompt/padding tokens")
             segments = torch.split(h_all.to(device=question.device, dtype=torch.float32), patches, dim=0)
-            q = self.query_heads[li](u)
+            q = self.query_heads[li](tokens if reading else u)
             if scales is not None:
                 diagnostics[f"map{layer}_scale"] = scales[li].detach()
                 diagnostics[f"map{layer}_q_norm"] = q.detach().float().norm(dim=-1).mean()
@@ -482,13 +503,17 @@ class VisualSelectionOffsetModel(nn.Module):
             merged_maps = []
             for b, (h, value) in enumerate(zip(segments, values)):
                 keys = self.key_heads[li](self.key_norms[li](h))
-                if scales is None:
+                if reading:
+                    gamma = self.visual_pool_gamma[li] if reading == "a2" else None
+                    patch_prob = self._token_map(q[b], keys, pool_logits[b], gamma)
+                elif scales is None:
                     logits = (keys * q[b]).sum(dim=-1) / math.sqrt(QUESTION_WIDTH)
                 else:
                     key_norms.append(keys.detach().float().norm(dim=-1).mean())
                     keys = torch.nn.functional.normalize(keys.float(), dim=-1, eps=1e-6)
                     logits = (keys * q[b]).sum(dim=-1) * scales[li]
-                patch_prob = logits.softmax(dim=0)
+                if not reading:
+                    patch_prob = logits.softmax(dim=0)
                 merged_prob = patch_prob.reshape(-1, 4).sum(dim=1)
                 if getattr(self, "diagnostic_uniform_maps", False):
                     merged_prob = torch.full_like(merged_prob, 1.0 / merged_prob.numel())

@@ -273,6 +273,8 @@ def real_batch_preflight(
     )
     if "map_logit_scales" in groups:
         required += ("map_logit_scales",)
+    if hasattr(model, "visual_pool_gamma"):
+        required += ("visual_pool_gamma",)
     if "alpha" in groups:
         required += ("alpha",) + tuple(f"value_norms.{i}.weight" for i in range(3))
     else:
@@ -628,6 +630,7 @@ def parse_training_args(argv=None):
     parser.add_argument("--write-head", choices=tuple(TOTALS))
     parser.add_argument("--value-variant", choices=tuple(VALUE_TOTALS))
     parser.add_argument("--wg-variant", choices=tuple(WG_TOTALS))
+    parser.add_argument("--token-reading", choices=("a1", "a2"))
     parser.add_argument("--w3-native-supervision", action="store_true",
                         help="Use the original token-mean loss for the W3 control")
     heads = parser.add_mutually_exclusive_group()
@@ -636,6 +639,9 @@ def parse_training_args(argv=None):
     heads.add_argument("--head-learning-rates", type=float, nargs=2, metavar=("READ", "WRITE"),
                        choices=(1e-4, 3e-4), help="Separate value_blocks and prefix_output base LRs")
     args = parser.parse_args(argv)
+    if args.token_reading and (args.wg_variant != "w3" or args.visual_prompt_mode != "split18"
+                               or not args.answer_90_10):
+        parser.error("--token-reading requires W3 split18 with --answer-90-10")
     if args.w3_native_supervision and (
         args.wg_variant != "w3" or args.answer_90_10 or args.dataset != "pathvqa"
         or args.visual_prompt_mode != "split18" or not args.correct_loss_accumulation
@@ -696,6 +702,7 @@ def main() -> int:
         "write_head": "d2" if args.value_variant == "e0b" else args.write_head,
         "value_variant": args.value_variant,
         "wg_variant": args.wg_variant,
+        "token_reading": args.token_reading,
         "loss_policy": loss_policy,
         "epochs": args.epochs,
         "save_epochs": save_epochs,
@@ -728,6 +735,8 @@ def main() -> int:
         model.install_value_variant(args.value_variant)
     if args.wg_variant:
         model.install_wg(args.wg_variant)
+    if args.token_reading:
+        model.install_token_reading(args.token_reading)
     counts = model._audit_parameters()
     expected_trainable = {
         "split18": TOTALS.get(args.write_head, EXPECTED_TRAINABLE + (3 if args.cosine_qk else 0)),
@@ -743,6 +752,8 @@ def main() -> int:
         expected_trainable = VALUE_TOTALS[args.value_variant]
     if args.wg_variant and args.visual_prompt_mode == "split18":
         expected_trainable = WG_TOTALS[args.wg_variant]
+        if args.token_reading == "a2":
+            expected_trainable += 3
     if sum(counts.values()) != expected_trainable:
         raise RuntimeError("V1 parameter total changed")
     if args.dataset == "pathvqa":

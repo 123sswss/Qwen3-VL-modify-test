@@ -7389,3 +7389,27 @@ V1-46 短答 | 3716 | 59.3705/92.224/26.6114 | 10.8527/7.1429/21.5463/0/65.7702/
 V1-46 无指令 | 3804 | 60.7765/92.448/29.1959 | 13.1783/7.1429/22.6060/0/78.2396/4.7619
 
 seed45 W3减V1-90，逐题对齐，图像配对bootstrap 5000次seed42，题加权。短答改对223改错282，−0.9426pp，95%区间[-1.7112,-0.2385]。无指令改对230改错226，+0.0639pp，区间[-0.6299,0.7951]。
+
+## 2026-12-24 W3-90 seed46 和 W3 seed44 问题通路消融（09:11）
+根目录 /root/autodl-tmp/Qwen3-VL-modify-test/pathvqa/outputs/阶段一/WG/。各子目录下 eval_validation/epoch_5，另列无指令为 eval_validation_no_instruction/epoch_5。PathVQA Validation 6259题，data42，W3 6/8/6 λ=0.5，90/10，读写3e-4，batch2累积16，第5轮 raw greedy32。以下三组单组 exit_code=0。
+
+实验及相对目录 | Overall/YN/Free | how/other/what/when/where/why
+---|---|---
+pathvqa_v1_w3_answer90_stop10_lr3e4_5ep_seed46 20261223_111249_3868/w3_90_seed46 短答 | 58.8433/91.2/26.5795 | 9.3023/7.1429/22.2135/0/61.8582/4.7619
+同组无指令 | 60.6646/92.416/29.0045 | 11.6279/7.1429/23.0377/0/74.5721/4.7619
+pathvqa_w3_c_qmap_answer90_stop10_lr3e4_5ep_seed44 after_20261223_111249_3868_seed44/c_qmap | 59.738/91.392/28.1749 | 10.0775/7.1429/22.606/0/71.3936/4.7619
+pathvqa_w3_c_gate_answer90_stop10_lr3e4_5ep_seed44 after_20261223_111249_3868_seed44/c_gate | 58.7634/91.04/26.5795 | 7.7519/14.2857/21.7033/0/65.5257/0
+
+seed46 与 V1-90 同 seed 比，短答 −0.5272pp，无指令 −0.1119pp。第五组取消，旧队列整体退出1。005a16b 消融预检确认 C-qmap 共享查询、门控梯度为正，C-gate 共享层 logits、问题到门控断开。原生嵌入未变。完整 20261221_115122_7160/w3 减同 seed44 消融，按题号、图和题型对齐，按图配对 bootstrap 5000次 seed42，题加权95%百分位区间，未校正。Overall 832图，Where 409题408图。对 C-qmap 改对293改错233，+0.9586pp [0.2248,1.6667]，Where 35/21，+3.4230pp [−0.2445,7.0732]。对 C-gate 312/191，+1.9332pp [1.1876,2.6865]，Where 53/15，+9.2909pp [5.5958,13.2353]。Image-only 验证中。
+
+### 2026-12-24 09:19:05 Image-only 短答完成
+pathvqa_w3_c_image_only_answer90_stop10_lr3e4_5ep_seed44，005a16b，PathVQA Validation 6259 题，seed44/data42，W3 6/8/6 λ=0.5，90/10，读写 3e-4，batch2 累积16，第5轮短答 raw greedy32。提示分支移除问题编码器，Query 与层 logits 跨问题共享，预检原生嵌入不变，同图换问题偏移最大差0。Overall/YN/Free 59.0350/90.7840/27.3772%，how/other/what/when/where/why 8.5271/14.2857/21.9780/0/69.6822/0%。整批 exit_code=0。输出 /root/autodl-tmp/Qwen3-VL-modify-test/pathvqa/outputs/阶段一/WG/after_20261223_111249_3868_seed44/c_image_only/eval_validation/epoch_5/。
+
+## 2026-12-24 09:52 W3 seed44 无额外指令复评前两组
+PathVQA Validation，005a16b，seed44/data42，W3 6/8/6 λ=0.5，90/10，读写3e-4，复用epoch5，raw greedy32 --no-instruction。路径 /root/autodl-tmp/Qwen3-VL-modify-test/pathvqa/outputs/阶段一/WG/after_20261223_111249_3868_seed44/<模式>/eval_validation_no_instruction/epoch_5/。各6259题。对照 WG/20261221_115122_7160/w3/eval_validation_no_instruction/epoch_5/。按题号、图、题型、问题和参考逐题配对，完整减消融，图像bootstrap 5000次seed42，题加权95%百分位区间，未校正。Overall 832图，Where 409题408图。
+- pathvqa_w3_c_qmap_answer90_stop10_lr3e4_5ep_seed44，c_qmap，共享 Query，09:31:46 完成。Overall/YN/Free 60.7925/92.448/29.2278，how/other/what/when/where/why 9.3023/7.1429/23.1554/0/76.2836/4.7619。完整改对222改错199，+0.3675pp [-0.2756,1.0336]。Where 17/20，−0.7335pp [-3.6675,2.2059]。
+- pathvqa_w3_c_gate_answer90_stop10_lr3e4_5ep_seed44，c_gate，共享层 logits，09:44:12 完成。Overall/YN/Free 59.9137/91.52/28.3982，how/other/what/when/where/why 9.3023/14.2857/22.5275/0/73.5941/4.7619。完整改对278改错200，+1.2462pp [0.4996,2.0147]。Where 30/22，+1.9560pp [-1.4706,5.3922]。
+
+## 2026-12-24 09:56:06 W3 无指令复评完成，exit_code=0
+pathvqa_w3_c_image_only_answer90_stop10_lr3e4_5ep_seed44，005a16b，PathVQA Validation，seed44/data42，W3 6/8/6 λ=0.5，90/10，读写3e-4，epoch5 raw greedy32 --no-instruction，提示分支移除问题编码器，共享 Query 及层 logits。/root/autodl-tmp/Qwen3-VL-modify-test/pathvqa/outputs/阶段一/WG/after_20261223_111249_3868_seed44/c_image_only/eval_validation_no_instruction/epoch_5/。Overall/YN/Free 60.8084/92.16/29.5469，how/other/what/when/where/why 10.8527/7.1429/23.5871/0/75.5501/4.7619。
+沿用前两组逐题核对及图像配对 bootstrap 方法。6259题832图，较 Image-only，C-gate 改对214改错270，−0.8947pp [-1.6420,-0.1413]，C-qmap 205/206，−0.0160pp [-0.6790,0.6559]，W3 250/228，+0.3515pp [-0.3977,1.0778]。交互项 W3−C-qmap−C-gate+Image-only 为 +1.2622pp [0.2903,2.2082]。Where 409题408图，同序差值 −1.9560、+0.7335、0（26/26），交互 +1.2225pp [-3.4146,5.6373]。单 seed 探索性结果。

@@ -14,14 +14,33 @@ from test_visual_selection_prefix_direct import _batch
 
 
 class WGTest(unittest.TestCase):
+    def test_token_maps(self):
+        from slake.visual_selection_prefix import VisualSelectionPrefixModel
+        read = VisualSelectionPrefixModel._token_map
+        torch.random.default_generator.manual_seed(44)
+        q, k = torch.randn(3, 128), torch.randn(16, 128)
+        pool = torch.tensor([0.1, -0.4, -torch.inf])
+        scores = q[:2] @ k.T / 128**0.5
+        with torch.autocast("cpu", dtype=torch.bfloat16):
+            a1 = read(q, k, pool)
+            a2 = read(q, k, pool, torch.tensor(1.))
+        torch.testing.assert_close(a1, pool[:2].softmax(0) @ scores.softmax(1))
+        torch.testing.assert_close(a2, (pool[:2]+scores.logsumexp(1)).softmax(0) @ scores.softmax(1))
+        self.assertFalse(torch.allclose(a1, a2))
+        for gamma in (None, torch.tensor(1.)):
+            torch.testing.assert_close(read(q[:1].expand_as(q), k, pool, gamma), scores[0].softmax(0))
+
     def test_w3_ablations(self):
         from pathvqa.train_visual_selection_prefix import real_batch_preflight
-        for mode in ("c_qmap", "c_gate", "c_image_only"):
+        for mode in ("c_qmap", "c_gate", "c_image_only", "a1", "a2"):
             with self.subTest(mode=mode), tempfile.TemporaryDirectory() as folder:
                 torch.random.default_generator.manual_seed(44)
+                token_mode = mode in ("a1", "a2")
                 model = construct_with_v0_initialization_audit(
-                    _Base().bfloat16(), 44, Path(folder), visual_prompt_mode=mode)
+                    _Base().bfloat16(), 44, Path(folder), visual_prompt_mode="split18" if token_mode else mode)
                 model.install_wg("w3")
+                if token_mode:
+                    model.install_token_reading(mode)
                 batch = {k: torch.cat([v, v]) for k, v in _batch().items()}
                 batch["question_source_ids"][1, 0] = 17
                 batch["labels"][:, -2] = 14
@@ -46,6 +65,8 @@ class WGTest(unittest.TestCase):
                         module+".AutoModelForImageTextToText.from_pretrained", return_value=base):
                     restored = VisualSelectionPrefixInterface(folder, "stub").model
                 self.assertEqual(restored.wg_variant, "w3")
+                if token_mode:
+                    self.assertEqual(restored.token_reading, mode)
                 for m in (model.eval(), restored):
                     m.diagnostic_probe = {}
                     m(**batch)

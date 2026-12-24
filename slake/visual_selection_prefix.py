@@ -51,6 +51,8 @@ class VisualSelectionPrefixModel(nn.Module):
     _install_capture_hooks = VisualSelectionOffsetModel._install_capture_hooks
     _install_first_backward_hooks = VisualSelectionOffsetModel._install_first_backward_hooks
     _question_embeddings = VisualSelectionOffsetModel._question_embeddings
+    _question_tokens = VisualSelectionOffsetModel._question_tokens
+    _token_map = staticmethod(VisualSelectionOffsetModel._token_map)
     _question_summary = VisualSelectionOffsetModel._question_summary
     _condition = VisualSelectionOffsetModel._condition
 
@@ -153,6 +155,19 @@ class VisualSelectionPrefixModel(nn.Module):
             self._install_first_backward_hooks()
         self._audit_parameters()
 
+    def install_token_reading(self, mode):
+        if self.method_name != "visual_selection_prefix_p20_v1_w3" or mode not in ("a1", "a2"):
+            raise ValueError("Token reading requires unmodified W3")
+        self.token_reading = mode
+        self.method_name += "_" + mode
+        if mode == "a2":
+            self.visual_pool_gamma = nn.Parameter(self.p20.new_ones(len(LAYERS), dtype=torch.float32))
+            for handle in self._first_grad_handles:
+                handle.remove()
+            self._first_grad_handles.clear()
+            self._install_first_backward_hooks()
+        self._audit_parameters()
+
     def install_value_variant(self, variant):
         if self.method_name != "visual_selection_prefix_p20_v1" or variant not in VALUE_TOTALS:
             raise ValueError("Value variants require original split18 V1")
@@ -201,6 +216,8 @@ class VisualSelectionPrefixModel(nn.Module):
             groups["interaction"] = list(self.interaction.parameters())
         if hasattr(self, "gate_pool"):
             groups["question_context"].extend(self.gate_pool.parameters())
+        if hasattr(self, "visual_pool_gamma"):
+            groups["maps"].append(self.visual_pool_gamma)
         return groups
 
     def _audit_parameters(self) -> dict[str, int]:
@@ -219,6 +236,9 @@ class VisualSelectionPrefixModel(nn.Module):
         elif head == "d3":
             expected.update(layer_condition=555_907, prefix_output=412_160)
         total = TOTALS.get(head, EXPECTED_TRAINABLE + expected.get("map_logit_scales", 0))
+        if hasattr(self, "visual_pool_gamma"):
+            expected["maps"] += len(LAYERS)
+            total += len(LAYERS)
         if getattr(self, "wg_variant", None) == "g2":
             expected["question_context"] += 128
             total = WG_TOTALS["g2"]
@@ -416,6 +436,11 @@ class VisualSelectionPrefixModel(nn.Module):
                           value_width=1024 if self.value_variant == "e4b" else 2560)
         if hasattr(self, "wg_variant"):
             config.update(wg_variant=self.wg_variant, wg_config=WG_CONFIG[self.wg_variant])
+        if hasattr(self, "token_reading"):
+            config.update(token_reading=self.token_reading)
+            if self.token_reading == "a2":
+                config.update(visual_pool_gamma=self.visual_pool_gamma.detach().cpu().tolist(),
+                              visual_pool_temperature=1.0)
         if hasattr(self, "write_head"):
             config.update(write_head=self.write_head, condition_width=self.prefix_output.in_features,
                           block_width={"d1": 32, "d2": 64, "d3": 160}[self.write_head])

@@ -775,3 +775,15 @@ PathVQA epoch5 Validation 短答60.1853%，较同种子投稿版+0.9426pp，无�
 
 ## 2026-12-23 返修第一批 2/5、3/5
 PathVQA epoch5 Validation，W3-90 seed45 短答59.2427、无指令60.8404%，相对V1-90分别−0.9426、+0.0639pp，短答方向与seed44相反。V1-90 seed46 59.3705/60.7765%。两组均正常完成。
+
+## 2026-12-24 09:11 PathVQA Validation 第5轮
+W3-90 seed46 短答58.8433、无指令60.6646%，均低于同 seed V1-90。seed44 短答 W3 60.6966、C-qmap 59.7380、C-gate 58.7634%。两条问题通路的 Overall 配对差值区间均为正，C-qmap 的 Where 差值区间跨零。仅单 seed 消融，Image-only 验证中。
+
+## 2026-12-24 09:19 Image-only 短答完成
+PathVQA Validation seed44 第5轮，Image-only 59.0350%，完整 W3 高1.6616个百分点。三项短答消融完成，无指令复评另记。
+
+## 2026-12-24 09:52 无指令复评前两组
+PathVQA Validation seed44 epoch5，W3 61.1599%，C-qmap 60.7925%，C-gate 59.9137%。完整模型的 Overall 优势分别 +0.3675、+1.2462pp，只有后者图像配对95%区间为正。Where 相对 C-qmap 低0.7335pp，区间跨零。
+
+## 2026-12-24 09:56 无指令三组完成
+PathVQA Validation seed44 epoch5，Image-only 60.8084%，W3 高0.3515pp（图像配对95%区间跨零），Where 同分。单开动态 Query −0.8947pp，单开动态 Gate −0.0160pp，两者交互 +1.2622pp。单 seed 下存在正交互迹象，净提升仍待复现。

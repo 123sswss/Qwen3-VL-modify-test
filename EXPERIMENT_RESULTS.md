@@ -7466,3 +7466,25 @@ Free 1995/229/198/712，1248/1006/880，921/931/909，946/947/948
 What 1772/191/157/428，901/883/764，599/603/587，615/615/619
 Where 65/36/34/274，308/70/31，309/312/305，314/315/311
 /root/autodl-tmp/dataset/pathVQA/train-*.parquet 共19654行按规范化完整答案统计频次。对照 pathvqa/outputs/qdpt7_baselines_no_instruction_seed44_20261215/lora_r8/pathvqa_comparisons.json，历史LoRA-r8 seed44 epoch3 3852/6259，仅探索，预算不匹配。各组依次题量/W3全错/其中LoRA答对/LoRA正确/W3-44正确。全部 0次900/893/2/6/3，1–5次390/365/1/14/15，6+次4969/857/117/3832/3810。What 0次785/781/2/4/1，1–5次345/324/0/9/13，6+次1418/667/78/602/585。Where 409/65/11/321/309，YN 3125/120/26/2895/2907。答案频次与题目难度相关，不能推断因果。未生成新模型或预测文件。
+
+## 2026-12-25 12:34:23 W3 single17 seed44
+w3_pathvqa_single17_seed44_answer90_stop10_lr3e4_5ep，8ef7e2e，PathVQA data42，W3仅17层读取，保留三投影和Gate，1565699参数，90/10、读写3e-4、5轮无指令Validation。/root/autodl-tmp/Qwen3-VL-modify-test/pathvqa/outputs/阶段一/WG/w3_controls_20261225_093520_427819/pathvqa_single17_seed44/eval_validation_no_instruction/epoch_5/。exit 0，3811/6259=60.8883%，832图95%CI [59.40,62.29]，YN 92.512，Free 29.36，how/other/what/when/where/why 9.3023/7.1429/23.7441/0/73.5941/4.7619，平均TTFT/TPOT/Latency秒0.06336/0.016183/0.111695。
+对照 WG/20261221_115122_7160/w3 同协议，按题号、图、问题、答案配对。三层减单层独占正确和图像聚类bootstrap 5000次seed42百分位95%区间pp，Overall 219/202 +0.2716 [-0.3342,0.8653]，YN 82/66 [-0.1894,1.2311]，Free 137/136 [-1.0148,1.0303]，What 111/117 [-1.3499,0.8314]，Where 25/17 [-1.2195,5.1220]。
+
+## 2026-12-25 13:43:36 S2/S1/S5 完成
+042961d，/root/autodl-tmp/Qwen3-VL-modify-test/pathvqa/outputs/阶段一/WG/s2_s1_s5_after_427819/，exit_code=0。PathVQA W3 90/10，data42，无指令Validation，6259题。
+- S2 s2_{44,45,46}.jsonl、s2.json，epoch5三个seed教师强制首token及正文，不重新生成，原Overall 61.1599/60.8404/60.6646%。按答对0/1/2/3次题量2115/326/347/3471，首token跨seed不一致率54.47/93.87/91.93/0.58%，目标首token进前十52.10/97.65/99.71/100%，top1 10.13/34.97/67.34/99.81%。正文NLL中位2.3502/.7576/.3896/.001，首token排名中位9/2/1/1，分差中位−3/−.5/.625/7.125。673道不稳定题625道首选变化，44错316，目标首token排第二196、前十309，开放题错218排第二110。稳定全错开放题1995，44首token正确227、第二252、前十1020，排名中位10。排名按严格更大logit数+1。
+- S1 seed44。各子目录/validation/pathvqa_summary.json，列Overall/YN/Free，how/other/what/when/where/why，较epoch5改对/改错，按图聚类配对bootstrap seed42 5000次未校正95%差值区间pp。
+avg45 epoch4/5均值 60.7286/92.608/28.9407，9.3023/7.1429/23.1162/7.6923/74.0831/4.7619，74/101 [-.8290,-.0320]
+avg345 epoch3/4/5均值 60.9682/92.544/29.4831，9.3023/7.1429/23.7834/0/74.5721/0，113/125 [-.6750,.2953]
+late345 epoch3/4/5权重1:2:3 60.9203/92.608/29.3235，9.3023/7.1429/23.4694/0/75.0611/4.7619，77/92 [-.6452,.1584]
+- S5 s5.json、s5_raw.json、s5_samples.json，Train seed44 epoch5无更新，无Overall。打乱seed42，YN、What频次≥6、What频次≤5、Where、其他各8批16题。10组配对全参数梯度余弦中位数范围−.015至.020。高低频What Gate −.457、question_context −.221、value −.084，各6/8负，YN对高频What question_context −.352，6/8负。探索性。
+
+## 2026-12-25 PathVQA Validation 答案前缀与冠词 CPU 审计
+沿用 WG 下各目录 eval_validation_no_instruction/epoch_5/pathvqa_comparisons.json，无指令 6259题，完整分项沿用各原实验。仅对 Free-form 错题，以规范化字符串空格分词边界比较。列为原Overall正确数、预测为参考严格前缀、参考为预测严格前缀、仅去双方首个a/an/the即可一致、剩余严格后缀。未改评分。
+20261221_115122_7160/w3 seed44 3828 29 16 8 27
+20261223_111249_3868/w3_90_seed45 3808 18 14 12 29
+20261223_111249_3868/w3_90_seed46 3797 15 10 13 35
+after_20261223_111249_3868_seed44/c_qmap 3805 20 12 11 30
+after_20261223_111249_3868_seed44/c_image_only 3806 20 12 15 29
+w3_controls_20261225_093520_427819/pathvqa_single17_seed44 3811 16 16 9 21

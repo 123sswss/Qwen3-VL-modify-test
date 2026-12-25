@@ -171,8 +171,8 @@ class VisualSelectionPrefixModel(nn.Module):
         self._audit_parameters()
 
     def install_single17(self):
-        if self.method_name != "visual_selection_prefix_p20_v1_w3_a1":
-            raise ValueError("Single-layer readout requires W3 A1")
+        if self.method_name not in ("visual_selection_prefix_p20_v1_w3", "visual_selection_prefix_p20_v1_w3_a1"):
+            raise ValueError("Single-layer readout requires W3 or W3 A1")
         # Start from the identical full initialization, retaining only the L17 reader.
         self.selection_layers = (17,)
         self.single17 = True
@@ -491,10 +491,10 @@ class VisualSelectionPrefixModel(nn.Module):
                 config.update(delta_scale=self.delta_scale)
             else:
                 config.update(match_width=32)
+        if getattr(self, "single17", False):
+            config.update(single17=True, output_branches=3)
         if hasattr(self, "token_reading"):
             config.update(token_reading=self.token_reading)
-            if getattr(self, "single17", False):
-                config.update(single17=True, output_branches=3)
             if self.token_reading == "a2":
                 config.update(visual_pool_gamma=self.visual_pool_gamma.detach().cpu().tolist(),
                               visual_pool_temperature=1.0)

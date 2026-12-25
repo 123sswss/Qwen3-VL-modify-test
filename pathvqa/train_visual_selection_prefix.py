@@ -657,8 +657,12 @@ def parse_training_args(argv=None):
     heads.add_argument("--head-learning-rates", type=float, nargs=2, metavar=("READ", "WRITE"),
                        choices=(1e-4, 3e-4), help="Separate value_blocks and prefix_output base LRs")
     args = parser.parse_args(argv)
-    if args.single17 and (args.token_reading != "a1" or args.dataset != "pathvqa"):
-        parser.error("--single17 requires PathVQA A1")
+    if args.single17 and not (
+        args.dataset == "pathvqa" and args.wg_variant == "w3" and args.answer_90_10
+        and args.visual_prompt_mode == "split18" and not args.spatial_reading
+        and (not args.token_reading or args.token_reading == "a1")
+    ):
+        parser.error("--single17 requires PathVQA W3 or W3 A1 with 90/10")
     if args.slake_english and not (
         args.dataset == "slake" and args.wg_variant == "w3" and args.answer_90_10
         and ((args.visual_prompt_mode == "split18" and args.token_reading == "a1")

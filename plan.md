@@ -1020,3 +1020,6 @@ bash run_map_screen_after_d.sh 等待 55778 释放锁并检查 D 和原队列成
 
 ## 2026-12-24 夜间四组 A1 训练
 bash run_a1_overnight_four.sh 一次串行 SLAKE English A1 seed44、SLAKE English W3 C-qmap seed44、PathVQA A1 seed45、PathVQA A1 single17 seed44。前两组英文训练4918题（原清单4919题，qid 1622 空答案由既有加载器跳过），验证1053题，英文训练/验证图像 SHA256 无交叉。最后一组保留原第17层读头，单摘要送入原三个投影和 Gate，1,565,699 参数（Key 无偏置）。统一 data42、W3 6/8/6 λ=0.5、90/10、读写3e-4、batch2累积16、5轮保存3/4/5，仅epoch5无额外指令 Validation raw greedy32。输出 pathvqa/outputs/阶段一/WG/overnight_<时间戳_PID>/，失败即停，保留开机。
+
+2026-12-25 07:44:33 overnight_20261224_233436_411114 四组均成功结束，保持开机。
+2026-12-25 W3 PathVQA 串行单次授权，单层17 seed44 → C-qmap seed45 → seed46。90/10，5轮，仅无指令 Validation，保持开机。

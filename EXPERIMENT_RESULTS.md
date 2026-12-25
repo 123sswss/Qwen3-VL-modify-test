@@ -7445,3 +7445,11 @@ pathvqa_w3_d_answer90_stop10_lr3e4_5ep_seed44，5533f87，PathVQA seed44/data42�
 - a1 shuffle 57.2065/90.390/22.353/17.216/69.231，10/48/163 [-8.5049,-2.8831] .65676/.34731
 - a1 donor 63.4473/93.694/33.824/26.374/80.769，9/5/70 [-.5823,1.8259] .09582/.05415
 两模型同题同供图，剔除 W3 归档差异后647题敏感性分析，同序净变化 W3 −39/−1/−18/−32/+1，A1 −49/−12/−13/−37/+4。only17 干预差 A1减W3 区间全673题 [-3.846,-.473]，647题 [-3.517,0]。仅探索。
+
+## 2026-12-25 A1 overnight 四组完成
+f6a2043，根 /root/autodl-tmp/Qwen3-VL-modify-test/pathvqa/outputs/阶段一/WG/overnight_20261224_233436_411114/，各子目录下 eval_validation_no_instruction/epoch_5/。均 data42、W3 6/8/6 λ=.5、90/10、读写3e-4、batch2累积16、五轮保存3/4/5、仅epoch5无额外指令 Validation raw greedy32。四组及队列 exit_code=0，时间 UTC+8。
+- w3_slake_en_a1_seed44_answer90_stop10_lr3e4_5ep，slake_en_a1_seed44，00:39:29，训练3739.5141s，1864963参数，SLAKE 英文 seed44 词级空间地图融合。854/1053=81.10%，CLOSED/OPEN 85.78/77.97，VQA/KVQA 82.52/72.90。
+- w3_slake_en_c_qmap_seed44_answer90_stop10_lr3e4_5ep，slake_en_c_qmap_seed44，01:44:01，训练3719.0042s，1815811参数，SLAKE 英文 seed44 共享可学习 Query，保留动态层 Gate。859/1053=81.58%，CLOSED/OPEN 87.20/77.81，VQA/KVQA 82.52/76.13。两组训练4918（空答案 qid 1622 跳过），验证无多余或缺失预测。
+- w3_pathvqa_a1_seed45_answer90_stop10_lr3e4_5ep，pathvqa_a1_seed45，04:45:50，训练10154.2229s，1864963参数，PathVQA A1 seed45，3768/6259。Overall/YN/Free 60.2013/91.776/28.7173，how/other/what/when/where/why 8.5271/7.1429/22.7237/0/75.3056/4.7619。
+- w3_pathvqa_a1_single17_seed44_answer90_stop10_lr3e4_5ep，pathvqa_a1_single17_seed44，07:44:33，训练9971.0359s，1565699参数，PathVQA A1 seed44 仅17层词级地图独立重训，保留三投影和 Gate，3810/6259。Overall/YN/Free 60.8723/92.16/29.6745，how/other/what/when/where/why 12.4031/7.1429/23.8226/0/74.5721/4.7619。
+按题号、文本、参考与图像配对，SLAKE 以 qid 回填验证图像。图像聚类 bootstrap 5000次 seed42 题加权95%百分位区间，未校正。SLAKE A1 减 C-qmap 96图，预测不同107，独占26/31，−0.4748pp [-1.8798,0.9058]。VQA 741/741（各898题，独占23/23），KVQA 113/118（各155题），Position 119/121（183题），Organ 228/228（254题），Abnormality 91/87（132题）。PathVQA 832图，A1-45 减 W3-45 独占219/259，−0.6391pp [-1.3834,0.1125]。A1-44 三层减单层，预测不同1724，独占225/225，0pp [-0.7748,0.7315]。Where 315/305，+2.445pp [-0.7317,5.6235]，What 586/607，YN 2894/2880，Free 916/930。对照 WG/20261223_111249_3868/w3_90_seed45 和 WG/token_reading_20261224_103011_45330/a1。

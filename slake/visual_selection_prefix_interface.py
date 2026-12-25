@@ -65,6 +65,9 @@ class VisualSelectionPrefixInterface:
         if config.get("spatial_reading"):
             self.model.install_wg(config["wg_variant"])
             self.model.install_spatial_reading(config["spatial_reading"])
+        elif config.get("single17") and not config.get("token_reading"):
+            self.model.install_wg(config["wg_variant"])
+            self.model.install_single17()
         elif config.get("token_reading"):
             self.model.install_wg(config["wg_variant"])
             self.model.install_token_reading(config["token_reading"])

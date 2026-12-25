@@ -53,17 +53,17 @@ class WGTest(unittest.TestCase):
 
     def test_w3_ablations(self):
         from pathvqa.train_visual_selection_prefix import real_batch_preflight
-        for mode in ("c_qmap", "c_gate", "c_image_only", "a1", "a2", "e", "d", "single17"):
+        for mode in ("c_qmap", "c_gate", "c_image_only", "a1", "a2", "e", "d", "single17", "w3_single17"):
             with self.subTest(mode=mode), tempfile.TemporaryDirectory() as folder:
                 torch.random.default_generator.manual_seed(44)
                 token_mode = mode in ("a1", "a2", "single17")
                 spatial = mode in ("e", "d")
                 model = construct_with_v0_initialization_audit(
-                    _Base().bfloat16(), 44, Path(folder), visual_prompt_mode="split18" if token_mode or spatial else mode)
+                    _Base().bfloat16(), 44, Path(folder), visual_prompt_mode="split18" if token_mode or spatial or mode == "w3_single17" else mode)
                 model.install_wg("w3")
                 if token_mode:
                     model.install_token_reading("a1" if mode == "single17" else mode)
-                if mode == "single17":
+                if mode in ("single17", "w3_single17"):
                     model.install_single17()
                 if spatial:
                     model.install_spatial_reading(mode)
@@ -91,6 +91,9 @@ class WGTest(unittest.TestCase):
                         module+".AutoModelForImageTextToText.from_pretrained", return_value=base):
                     restored = VisualSelectionPrefixInterface(folder, "stub").model
                 self.assertEqual(restored.wg_variant, "w3")
+                if mode == "w3_single17":
+                    self.assertTrue(restored.single17)
+                    self.assertFalse(hasattr(restored, "token_reading"))
                 if token_mode:
                     self.assertEqual(restored.token_reading, "a1" if mode == "single17" else mode)
                     self.assertEqual(getattr(restored, "single17", False), mode == "single17")

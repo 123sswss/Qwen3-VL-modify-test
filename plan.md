@@ -1029,3 +1029,6 @@ bash run_a1_overnight_four.sh 一次串行 SLAKE English A1 seed44、SLAKE Engli
 2026-12-25 单层17于12:34:23完成，两组C-qmap已拦截，12:34:24自动接续S2-44。
 2026-12-25 S2/S1/S5 于13:43:36完成，GQA-10K 数据12:42:47 READY。
 2026-12-25 M1 已有 PathVQA Validation raw 全量审计，按指令分开，辅助冠词EM、空格词袋F1、前后缀、长度及重叠；无指令配对区间。M2 W3/C-qmap/Image-only/Single17 seed44 epoch5 无提示词6259题逐token教师强制，配对NLL、首次分歧与生成停止概率。单次授权，串行完成后保持开机。
+M1 于14:18:52完成。M2 同时开始，WG/m1_m2_seed44_20261225_141845_445920。
+M2 四组完成 2026-12-25 14:58:28，exit 0，保持开机。
+2026-12-25 W3 S4-B → A，run_w3_s4.sh，PathVQA seed44/data42，读写3e-4，5轮独立初始化，90/10。B 仅开放题首位hinge margin=1 lambda=0.1按批内所有题平均；A 正文首位2倍按N+1归一。只做epoch5无指令验证，完成保持开机。

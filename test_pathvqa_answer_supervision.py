@@ -21,6 +21,30 @@ class AnswerSupervisionTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 answer_labels(torch.tensor(invalid), 1, 2)
 
+    def test_s4(self):
+        labels = torch.tensor([[-100, 1, 2, -100], [-100, 3, 1, 2]])
+        logits = torch.zeros(2, 24, 5)
+        logits[:, 20, 4] = 2
+        logits.requires_grad_()
+
+        def forward(**kw):
+            self.assertEqual(kw, {})
+            return SimpleNamespace(logits=logits)
+
+        batch = {"labels": labels}
+        base = answer_forward(forward, batch)[0]
+        ce = F.cross_entropy(logits[1,20:22], torch.tensor([3,1]), reduction="none")
+        a = answer_forward(forward, batch, s4="a")[0]
+        b = answer_forward(forward, dict(batch, s4_open=torch.tensor([False, True])), s4="b")[0]
+        torch.testing.assert_close(a, base + .45*((2*ce[0]+ce[1])/3-ce.mean()))
+        torch.testing.assert_close(b, base + .15)
+        diff = torch.autograd.grad(b-base,logits)[0]
+        expected = torch.zeros_like(diff)
+        expected[1,20,3], expected[1,20,4] = -.05, .05
+        torch.testing.assert_close(diff,expected)
+        closed = answer_forward(forward, dict(batch, s4_open=torch.tensor([False, False])), s4="b")[0]
+        torch.testing.assert_close(closed,base)
+
     def test_loss_and_gradients(self):
         # Different prompt lengths, one vs four answer tokens, and right padding.
         raw = [[-100, 1, 4, 2, 1], [-100, -100, 1, 5, 3, 4, 6, 2, 1]]

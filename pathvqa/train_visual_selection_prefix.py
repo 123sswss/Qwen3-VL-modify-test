@@ -58,9 +58,10 @@ from slake.visual_selection_prefix_deep20_split_lr import (
 
 
 class RawQuestionDataset(Dataset):
-    def __init__(self, source: Dataset, tokenizer, *, answer_90_10=False) -> None:
+    def __init__(self, source: Dataset, tokenizer, *, answer_90_10=False, s4=None) -> None:
         self.source = source
         self.tokenizer = tokenizer
+        self.s4 = s4
         self.answer_90_10 = answer_90_10
         if answer_90_10:
             self.newline_id, = tokenizer.encode("\n", add_special_tokens=False)
@@ -71,6 +72,9 @@ class RawQuestionDataset(Dataset):
 
     def __getitem__(self, index):
         row = dict(self.source[index])
+        if self.s4 == "b":
+            from pathvqa.pathvqa_vqa_metric import answer_type
+            row["s4_open"] = answer_type(self.source.data[index]["answer"]) == "free-form"
         if self.answer_90_10:
             row["labels"] = answer_labels(row["labels"], self.newline_id, self.end_id)
         question = str(self.source.data[index]["question"]).strip()
@@ -88,6 +92,7 @@ class RawQuestionCollator:
     def __call__(self, features):
         features = [dict(row) for row in features]
         source = [row.pop("question_source_ids") for row in features]
+        flags = [r.pop("s4_open") for r in features] if "s4_open" in features[0] else None
         batch = self.base(features)
         batch["question_source_ids"] = pad_sequence(source, batch_first=True, padding_value=0)
         batch["question_source_mask"] = pad_sequence(
@@ -100,6 +105,9 @@ class RawQuestionCollator:
         )
         if "prompt_mask" in batch:
             keys += ("prompt_mask",)
+        if flags is not None:
+            batch["s4_open"] = torch.tensor(flags, dtype=torch.bool)
+            keys += ("s4_open",)
         return {key: batch[key] for key in keys}
 
 
@@ -173,7 +181,7 @@ class V1Trainer(Trainer):
 class AnswerTrainer(V1Trainer):
     def compute_loss(self, model, inputs, return_outputs=False, num_items_in_batch=None):
         # Accumulation is handled by Trainer with model_accepts_loss_kwargs=False.
-        loss, output, _, _ = answer_forward(model, inputs)
+        loss, output, _, _ = answer_forward(model, inputs, s4=getattr(self, "s4", None))
         return (loss, output) if return_outputs else loss
 
 
@@ -248,7 +256,7 @@ def real_batch_preflight(
         model.diagnostic_capture_features = True
     loss_audit = {}
     if answer_90_10:
-        loss, output, body, stop = answer_forward(model, moved)
+        loss, output, body, stop = answer_forward(model, moved, s4=getattr(dataset, "s4", None))
         loss_audit = {"answer_ce": float(body), "stop_ce": float(stop),
                       "answer_lengths": (moved["labels"].ne(-100).sum(1) - 1).tolist()}
     else:
@@ -646,6 +654,7 @@ def parse_training_args(argv=None):
     parser.add_argument("--value-variant", choices=tuple(VALUE_TOTALS))
     parser.add_argument("--wg-variant", choices=tuple(WG_TOTALS))
     parser.add_argument("--token-reading", choices=("a1", "a2"))
+    parser.add_argument("--s4", choices=("a", "b"))
     parser.add_argument("--single17", action="store_true")
     parser.add_argument("--slake-english", action="store_true")
     parser.add_argument("--spatial-reading", choices=tuple(SPATIAL_EXTRA))
@@ -706,6 +715,12 @@ def parse_training_args(argv=None):
     loss_policy = ({"answer_mean": ANSWER_WEIGHT, "im_end": STOP_WEIGHT,
                     "template_newlines": 0, "reduction": "mean_per_example"}
                    if args.answer_90_10 else "native_token_mean")
+    if args.s4:
+        if (args.dataset != "pathvqa" or args.wg_variant != "w3" or args.visual_prompt_mode != "split18"
+                or not args.answer_90_10 or args.single17 or args.token_reading or args.spatial_reading):
+            parser.error("--s4 requires plain PathVQA W3 with --answer-90-10")
+        loss_policy["s4"] = ({"variant":"a", "first_weight":2, "renormalize":True} if args.s4=="a"
+                             else {"variant":"b", "margin":1.0, "lambda":0.1, "open_only":True})
     if args.epochs <= 0:
         raise ValueError("--epochs must be positive")
     if args.batch_size <= 0 or args.gradient_accumulation <= 0:
@@ -838,7 +853,7 @@ def main() -> int:
         base_collator = RSVQADataCollator(processor)
         dataset_name = "RSVQA-LR"
         split_manifest = Path(source_dataset.manifest["source_files"]["questions"])
-    dataset = RawQuestionDataset(source_dataset, processor.tokenizer, answer_90_10=args.answer_90_10)
+    dataset = RawQuestionDataset(source_dataset, processor.tokenizer, answer_90_10=args.answer_90_10, s4=args.s4)
     languages = "en" if args.slake_english else "all"
     if args.slake_english and (len(dataset) != 4918 or any(r["language"] != "en" for r in source_dataset.data)):
         raise ValueError("Expected 4918 English SLAKE training examples with nonempty answers")
@@ -887,6 +902,7 @@ def main() -> int:
         processing_class=processor,
         callbacks=[V1AuditCallback(args.output_dir, processor, save_epochs)],
     )
+    trainer.s4 = args.s4
     if args.correct_loss_accumulation:
         # Qwen's mean-token CE ignores num_items_in_batch. Let Trainer divide
         # each microbatch loss by the actual accumulation-window size.

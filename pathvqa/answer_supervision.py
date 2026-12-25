@@ -24,10 +24,11 @@ def answer_labels(labels, newline_id, end_id):
     return result
 
 
-def answer_forward(model, batch):
+def answer_forward(model, batch, *, s4=None):
     """Compute the same per-example loss for preflight and Trainer."""
     inputs = dict(batch)
     labels = inputs.pop("labels")
+    open_mask = inputs.pop("s4_open", None)
     output = model(**inputs)
     logits = output.logits
     if logits.shape[:2] != (labels.size(0), labels.size(1) + PREFIX_SIZE):
@@ -44,5 +45,20 @@ def answer_forward(model, batch):
     stop_loss = ce[stop].mean()
     body = ce.index_fill(0, stop, 0.0)
     answer_loss = (body / (counts[rows] - 1)).sum() / labels.size(0)
+    first = stop + 1 - counts
+    if s4 == "a":
+        # One extra copy of the first CE, renormalized within each answer.
+        answer_loss = ((body / counts[rows]).sum() + (ce[first] / counts).sum()) / labels.size(0)
     loss = ANSWER_WEIGHT * answer_loss + STOP_WEIGHT * stop_loss
+    if s4 == "b":
+        if open_mask is None or open_mask.shape != counts.shape:
+            raise ValueError("S4-B requires one open flag per question")
+        logits0 = selected[first].float()
+        target = labels[rows[first], cols[first]].unsqueeze(1)
+        gold = logits0.gather(1, target).squeeze(1)
+        rival = logits0.scatter(1, target, -torch.inf).max(1).values
+        # Keep lambda per example independent of the composition of a microbatch.
+        loss = loss + 0.1 * (F.relu(1.0 + rival - gold) * open_mask).mean()
+    elif s4 not in (None, "a"):
+        raise ValueError("Unknown S4 loss")
     return loss, output, answer_loss.detach(), stop_loss.detach()

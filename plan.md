@@ -1023,3 +1023,6 @@ bash run_a1_overnight_four.sh 一次串行 SLAKE English A1 seed44、SLAKE Engli
 
 2026-12-25 07:44:33 overnight_20261224_233436_411114 四组均成功结束，保持开机。
 2026-12-25 W3 PathVQA 串行单次授权，单层17 seed44 → C-qmap seed45 → seed46。90/10，5轮，仅无指令 Validation，保持开机。
+2026-12-25 晚间待跑（未启动，待单次授权）PathVQA W3 Image-only seed45、46，沿用 90/10、5 epoch、无额外指令 Validation，配对比较完整 W3。
+
+2026-12-25 11:10 调整，单层17验证完整结束后 STOP 拦截 C-qmap 45/46，Image-only 45/46 延期。单次授权 run_w3_screen.sh 自动接续，目录 pathvqa/outputs/阶段一/WG/s2_s1_s5_after_427819，失败即停，禁止关机。S2 W3 epoch5 seed44–46 全量无指令 Validation 教师强制首token排名、分差、熵与正文平均NLL，按三次答对次数汇总。S1 seed44 epoch4/5均值、3/4/5均值、3/4/5按1:2:3加权，仅无指令 Validation。S5 W3 seed44 epoch5 Train 打乱seed42，YN、What频次≥6和≤5、Where、其他各8批16题，90/10梯度余弦，冻结参数不更新。

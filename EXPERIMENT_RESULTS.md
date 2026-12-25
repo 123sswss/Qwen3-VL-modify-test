@@ -7524,3 +7524,11 @@ W3减后三组开放题按图配对bootstrap 5000次seed42未校正95%区间[-.0
 同 M2 目录及原四组PathVQA seed44 epoch5。开放题3134中，错且首位目标rank2、logit落后≤1，W3/C-qmap/Image-only/Single17为221/249/244/236，其中正确前缀下后续含停止位全为top1且历史首位分歧182/202/191/196。已答对、首位top1领先≤1的221/251/267/257。W3按参考正文1/2/3+ token分组425/579/2130，候选15/43/163，后续全中12/39/131。多token W3与C-qmap首位正确845/819，整题正确629/631。教师强制分析，不是新增推理准确率。
 ## 2026-12-25 EndoVis-18-VQLA CPU验收
 /root/autodl-tmp/dataset/EndoVis-18-VQLA/ready.json，15:03:25，原作者问答框，HF BeileiCui/EndoVis18 train左帧，2007张1280×1024，2788121861字节，训练1560帧9014题，验证序列1/5/16共447帧2769题，SHA256无交集。按训练同问答案众数平票字典序最小，验证1600/2769，器官447/447，状态604/1161，位置549/1161。原始坐标4条末项大于1025，未修改。
+
+## 2026-12-25 18:20:36 W3 S4-B 完成
+w3_s4_b_seed44_answer90_stop10_lr3e4_5ep，e8dcc3c，PathVQA seed44/data42，5轮90/10，读写3e-4，开放题首token hinge margin=1 lambda=.1，全批平均。无额外指令 Validation epoch5，exit 0。/root/autodl-tmp/Qwen3-VL-modify-test/pathvqa/outputs/阶段一/WG/w3_s4_20261225_151844_449279/b/eval_validation_no_instruction/epoch_5/。Overall 3806/6259 60.8084% [59.3513,62.201]，Yes/No 92.192，Free 29.515，how/other/what/when/where/why 10.8527/7.1429/23.1947/0/77.7506/4.7619。
+相对WG/20261221_115122_7160/w3按题号、图、问题、答案配对，改对/改错和图像聚类bootstrap 5000次seed42未校正95%差值区间pp：Overall 202/224 [-1.0213,.3442]，YN 62/88 [-1.5688,-.0641]（yes净−5、no净−21），Free 140/136 [-.9949,1.2720]，What 106/114 [-1.5281,.9423]，Where 28/19 [-.9804,5.6098]。按M2 W3-44筛选，B/W3-45/W3-46在221首位窄负开放题答对58/56/50，182后续全中子集57/56/50，221窄胜保留139/136/127。后验描述。
+
+## 2026-12-25 21:21:36 W3 S4-A 完成
+w3_s4_a_seed44_answer90_stop10_lr3e4_5ep，e8dcc3c，PathVQA seed44/data42，5轮90/10，读写3e-4，首位正文CE双倍按N+1归一，单token直接权重不变。无额外指令 Validation epoch5，A及队列exit 0。/root/autodl-tmp/Qwen3-VL-modify-test/pathvqa/outputs/阶段一/WG/w3_s4_20261225_151844_449279/a/eval_validation_no_instruction/epoch_5/。Overall 3782/6259 60.4250% [58.9069,61.8329]，Yes/No 92.128，Free 28.813，how/other/what/when/where/why 10.0775/0/22.9592/0/74.3276/4.7619。
+相对WG/20261221_115122_7160/w3按题号、图、问题、答案配对，改对/改错和图像聚类bootstrap 5000次seed42未校正95%差值区间pp：Overall 215/261 [-1.4750,.0317]，YN 68/96 [-1.6812,-.0948]（yes净−22、no净−6），Free 147/165 [-1.7443,.6450]，What 120/134 [-1.8943,.7897]，Where 22/27 [-4.6119,2.1846]。相对B总201/225，YN 75/77，Free126/148。M2 W3-44定义的221首位窄负救回57，182后续全中救回56，221窄胜保住118。W3/B/A开放题单token 292/284/281（425），多token 629/641/622（2709）。

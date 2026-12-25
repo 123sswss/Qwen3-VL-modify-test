@@ -191,11 +191,12 @@ class PathVQADataset(Dataset):
         seed: int = 42,
         deterministic_sampling: bool = True,
         max_length: int = 2048,
+        store=None,
     ):
         if total_limit is not None and total_limit < 1:
             raise ValueError("total_limit must be positive or None")
         self.processor = processor
-        self.store = PathVQAParquetStore(data_root, split, cache_dir=cache_dir)
+        self.store = store if store is not None else PathVQAParquetStore(data_root, split, cache_dir=cache_dir)
         self.total_limit = total_limit
         self.ce_enabled = ce_enabled
         self.seed = seed

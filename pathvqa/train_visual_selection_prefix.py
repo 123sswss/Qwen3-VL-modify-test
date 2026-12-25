@@ -20,6 +20,7 @@ from transformers import (
     TrainingArguments,
 )
 
+from pathvqa.cross_domain import COUNTS, CrossStore
 from pathvqa.data_pipeline import PathVQADataCollator, PathVQADataset, PathVQAParquetStore
 from pathvqa.answer_supervision import ANSWER_WEIGHT, STOP_WEIGHT, answer_forward, answer_labels
 from pathvqa.pathvqa_official_eval import build_prompt
@@ -395,7 +396,12 @@ def v1b_generation_roundtrip_preflight(
     """Verify one prefix prefill, KV reuse, and checkpoint reload."""
     is_v20 = isinstance(model,VisualSelectionPrefixV20Model)
     standard_prefix = bool(getattr(model,"ablation_mode",None)) or is_v20
-    if dataset_name == "slake":
+    if dataset_name in COUNTS:
+        store = CrossStore(data_root, dataset_name, "train")
+        row = store.samples[0]
+        image = store.load_image(row)
+        prompt = row["question"]
+    elif dataset_name == "slake":
         from PIL import Image
         row = next(x for x in json.loads((data_root/"train.json").read_text(encoding="utf-8"))
                    if x["q_lang"] == "en" and x["answer"].strip())
@@ -619,7 +625,7 @@ def construct_with_v0_initialization_audit(
 def parse_training_args(argv=None):
     parser = argparse.ArgumentParser()
     parser.add_argument(
-        "--dataset", choices=("pathvqa", "slake", "rsvqa_lr"), default="pathvqa"
+        "--dataset", choices=("pathvqa", "slake", "rsvqa_lr", *COUNTS), default="pathvqa"
     )
     parser.add_argument("--model-path", type=Path, default=Path("/root/autodl-tmp/model"))
     parser.add_argument("--data-root", type=Path, default=Path("/root/autodl-tmp/dataset/pathVQA"))
@@ -666,6 +672,11 @@ def parse_training_args(argv=None):
     heads.add_argument("--head-learning-rates", type=float, nargs=2, metavar=("READ", "WRITE"),
                        choices=(1e-4, 3e-4), help="Separate value_blocks and prefix_output base LRs")
     args = parser.parse_args(argv)
+    if args.dataset in COUNTS and not (
+        args.wg_variant == "w3" and args.answer_90_10 and not args.spatial_reading
+        and not args.token_reading and args.visual_prompt_mode in ("split18", "c_qmap")
+    ):
+        parser.error("Cross-domain runs require plain W3 or W3 C-qmap with 90/10")
     if args.single17 and not (
         args.dataset == "pathvqa" and args.wg_variant == "w3" and args.answer_90_10
         and args.visual_prompt_mode == "split18" and not args.spatial_reading
@@ -708,10 +719,10 @@ def parse_training_args(argv=None):
         head_config = {"value_projection_learning_rate": args.head_learning_rates[0],
                        "prefix_output_learning_rate": args.head_learning_rates[1]}
     w3_ablation = args.wg_variant == "w3" and args.visual_prompt_mode in W3_ABLATIONS
-    if args.answer_90_10 and ((args.dataset != "pathvqa" and not args.slake_english)
+    if args.answer_90_10 and ((args.dataset not in {"pathvqa", *COUNTS} and not args.slake_english)
                               or not (args.visual_prompt_mode == "split18" or w3_ablation)
                               or not args.correct_loss_accumulation):
-        parser.error("--answer-90-10 requires a supported PathVQA or English SLAKE run and corrected accumulation")
+        parser.error("--answer-90-10 requires a supported dataset and corrected accumulation")
     loss_policy = ({"answer_mean": ANSWER_WEIGHT, "im_end": STOP_WEIGHT,
                     "template_newlines": 0, "reduction": "mean_per_example"}
                    if args.answer_90_10 else "native_token_mean")
@@ -814,15 +825,16 @@ def main() -> int:
             expected_trainable += 3
     if sum(counts.values()) != expected_trainable:
         raise RuntimeError("V1 parameter total changed")
-    if args.dataset == "pathvqa":
+    if args.dataset in {"pathvqa", *COUNTS}:
+        store = CrossStore(args.data_root, args.dataset, "train") if args.dataset in COUNTS else None
         source_dataset = PathVQADataset(
-            processor=processor, data_root=args.data_root, split="train",
+            processor=processor, data_root=args.data_root, split="train", store=store,
             ce_enabled=True, seed=data_seed, deterministic_sampling=True,
             max_length=2048,
         )
         base_collator = PathVQADataCollator(processor)
-        dataset_name = "PathVQA"
-        split_manifest = None
+        dataset_name = args.dataset if store else "PathVQA"
+        split_manifest = store.manifest if store else None
     elif args.dataset == "slake":
         split_manifest = args.data_root / "train.json"
         source_dataset = SLAKEDataset(
@@ -871,7 +883,7 @@ def main() -> int:
         answer_90_10=args.answer_90_10,
     )
     if args.visual_prompt_mode in ("evidence_token","v20") or args.visual_prompt_mode in ABLATION_CLASSES:
-        if args.dataset not in {"pathvqa", "rsvqa_lr"} and not args.slake_english:
+        if args.dataset not in {"pathvqa", "rsvqa_lr", *COUNTS} and not args.slake_english:
             raise ValueError("V1B generation roundtrip is defined only for PathVQA")
         v1b_generation_roundtrip_preflight(
             model, processor, args.data_root,

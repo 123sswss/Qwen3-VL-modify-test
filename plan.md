@@ -1032,3 +1032,6 @@ bash run_a1_overnight_four.sh 一次串行 SLAKE English A1 seed44、SLAKE Engli
 M1 于14:18:52完成。M2 同时开始，WG/m1_m2_seed44_20261225_141845_445920。
 M2 四组完成 2026-12-25 14:58:28，exit 0，保持开机。
 2026-12-25 W3 S4-B → A，run_w3_s4.sh，PathVQA seed44/data42，读写3e-4，5轮独立初始化，90/10。B 仅开放题首位hinge margin=1 lambda=0.1按批内所有题平均；A 正文首位2倍按N+1归一。只做epoch5无指令验证，完成保持开机。
+S4-B 18:20:36成功，A已接续，19:31训练42%。
+2026-12-25 21:21:36 S4-B→A队列完成 exit 0，保持开机，无后续任务。
+2026-12-25 run_cross6.sh 串行探索，GQA-10K Base → EndoVis-18-VQLA Base → EndoVis W3 → EndoVis W3 C-qmap → GQA W3 → GQA W3 C-qmap。seed44/data42，90/10，读写3e-4，batch2累积16修正，5轮存3/4/5，仅验证末轮。统一长边上限640，原问题贪心32，短答案忽略大小写、空格差异及句尾英文句点，EndoVis 连字符和下划线换空格，另报去器官题结果。完成保持开机。

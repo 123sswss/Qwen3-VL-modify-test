@@ -1047,3 +1047,5 @@ cross6 endovis_base 2026-12-25 22:46:01 exit 0，endovis_w3 23:08 训练进度43
 2026-12-26 17:54:11 已挂起等待 R2，PID493087，fd315d0，pathvqa/outputs/阶段一/WG/pc1_after_483577，shutdown=0；仅在原队列及R2 exit_code=0后串行 c_qmap/r1/r2。CPU模拟测试及前两个模型数据核对通过。
 2026-12-26 R2 于18:11:38完成，三模型PC1干预18:25:35完成，均exit 0，保持开机。
 2026-12-26 SLAKE English C-qmap seed44 epoch5诊断，冻结同一模型，1053题无指令 greedy32。S0复测，S1固定4918题训练摘要均值，S2固定同训练集门控概率均值，S3三层均分。串行，保持开机。
+2026-12-26 19:23:26 slgate_726cad0 S0–S3 已全部完成，SUITE_DONE，保持开机。
+2026-12-26 R3-A → R3-B 单次串行，bash run_w3_read.sh r3，PathVQA seed44/data42，5轮90/10，读写及新增分支3e-4，epoch5无指令Validation greedy32，保持开机。C-qmap + W3上新增三层各自32维patch逐词交互，A逐通道，B动态32×32矩阵，零初始化上投影。

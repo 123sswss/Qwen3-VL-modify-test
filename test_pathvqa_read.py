@@ -24,7 +24,7 @@ class ReadTest(unittest.TestCase):
         batch["pixel_values"] = batch["pixel_values"].bfloat16()
         baseline = build("c_qmap")
         expected = baseline(**batch).loss.detach()
-        for mode in ("r1", "r2"):
+        for mode in ("r1", "r2", "r3a", "r3b"):
             with self.subTest(mode=mode), tempfile.TemporaryDirectory() as folder:
                 parse_training_args(("--visual-prompt-mode " + mode +
                     " --wg-variant w3 --answer-90-10 --correct-loss-accumulation"
@@ -45,6 +45,16 @@ class ReadTest(unittest.TestCase):
                     self.assertGreater(active.weight.grad.norm().item(), 0)
                 opt.step()
                 opt.zero_grad()
+                if mode.startswith("r3"):
+                    head = model.question_reads[0]
+                    h, t = torch.randn(8, 1024), torch.randn(3, 2560)
+                    p = torch.ones(8) / 8
+                    valid = torch.tensor([True, True, False])
+                    x = head(h, t, valid, p)
+                    t[-1].zero_()
+                    torch.testing.assert_close(x, head(h, t, valid, p))
+                    t[0].neg_()
+                    self.assertGreater((x - head(h, t, valid, p)).norm().item(), 0)
                 model(**batch).loss.backward()
                 for p in model.question_reads.parameters():
                     self.assertGreater(p.grad.norm().item(), 0)

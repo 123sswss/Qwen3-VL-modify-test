@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
-[[ $# == 0 ]] || exit 2
-modes=(r1 r2)
+if [[ $# == 0 ]]; then modes=(r1 r2)
+elif [[ $# == 1 && $1 == r3 ]]; then modes=(r3a r3b)
+else exit 2; fi
 export PYTHONUNBUFFERED=1
 PY="${V1_PYTHON:-/root/miniconda3/bin/python}"
 MODEL="${MMRL_MODEL_PATH:-/root/autodl-tmp/model}"

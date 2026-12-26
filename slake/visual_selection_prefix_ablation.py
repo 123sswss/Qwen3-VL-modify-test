@@ -14,9 +14,32 @@ from slake.visual_selection_prefix import (
 
 EXPECTED_TOTALS = {"c_static": 69_632, "c_qmap": 1_815_811, "c_no_visual": 1_846_531,
                    "c_image_only":1_470_339, "c_gate": 1_864_579}
-READ_EXTRA = {"r1": 24_768, "r2": 264_192}
+READ_EXTRA = {"r1": 24_768, "r2": 264_192, "r3a": 350_208, "r3b": 448_512}
 EXPECTED_TOTALS.update({k: EXPECTED_TOTALS["c_qmap"] + n for k, n in READ_EXTRA.items()})
 W3_ABLATIONS = ("c_qmap", "c_gate", "c_image_only", *READ_EXTRA)
+
+
+class TokenRead(nn.Module):
+    """Match each pre-merger patch to raw question tokens before spatial pooling."""
+    def __init__(self, mode):
+        super().__init__()
+        self.visual = nn.Linear(1024, 32, bias=False)
+        self.text = nn.Linear(2560, 32, bias=False)
+        self.up = nn.Linear(32, 64, bias=False)
+        nn.init.zeros_(self.up.weight)
+
+    def forward(self, patches, words, valid, prob):
+        norm = torch.nn.functional.layer_norm
+        v = norm(self.visual(patches.float()), (32,))
+        t = norm(self.text(words.float()), (32,))
+        scores = (v @ t.T) / (32 ** 0.5)
+        context = scores.masked_fill(~valid[None, :], -torch.inf).softmax(-1) @ t
+        if hasattr(self, "matrix"):
+            matrix = self.matrix(context).view(-1, 32, 32).tanh()
+            joint = torch.bmm(matrix, v.unsqueeze(-1)).squeeze(-1) / (32 ** 0.5)
+        else:
+            joint = v * context.tanh()
+        return self.up(prob @ torch.nn.functional.gelu(joint))
 
 
 class QuestionRead(nn.Module):
@@ -81,9 +104,16 @@ class V1AblationModel(VisualSelectionPrefixModel):
             self.query_heads = nn.ModuleList(SharedMapQuery(head.bias) for head in self.query_heads)
             if self.ablation_mode in READ_EXTRA:
                 with torch.random.fork_rng(devices=[]), torch.device("cpu"):
+                    self.patch_read = self.ablation_mode in ("r3a", "r3b")
+                    read_cls = TokenRead if self.patch_read else QuestionRead
                     self.question_reads = nn.ModuleList(
-                        QuestionRead(self.ablation_mode) for _ in range(3)
-                    ).to(device=self.p20.device, dtype=torch.float32)
+                        read_cls(self.ablation_mode) for _ in range(3)
+                    )
+                    # Draw all shared parameters before the R3-B-only matrices.
+                    if self.ablation_mode == "r3b":
+                        for head in self.question_reads:
+                            head.matrix = nn.Linear(32, 32 * 32, bias=False)
+                    self.question_reads.to(device=self.p20.device, dtype=torch.float32)
             if self.ablation_mode == "c_image_only":
                 self.layer_gate = SharedLayerLogits(self.layer_gate.bias)
                 for name in QUESTION_MODULES:
@@ -277,5 +307,14 @@ class R2Model(V1AblationModel):
     ablation_mode = "r2"
 
 
+class R3AModel(V1AblationModel):
+    ablation_mode = "r3a"
+
+
+class R3BModel(V1AblationModel):
+    ablation_mode = "r3b"
+
+
 ABLATION_CLASSES = {cls.ablation_mode: cls for cls in (
-    V1StaticModel, V1QMapModel, V1NoVisualModel, V1ImageOnlyModel, V1GateModel, R1Model, R2Model)}
+    V1StaticModel, V1QMapModel, V1NoVisualModel, V1ImageOnlyModel, V1GateModel, R1Model, R2Model,
+    R3AModel, R3BModel)}

@@ -503,6 +503,7 @@ class VisualSelectionOffsetModel(nn.Module):
             references = []
             entropies, top_mass = [], []
             merged_maps = []
+            patch_reads = []
             for b, (h, value) in enumerate(zip(segments, values)):
                 keys = self.key_heads[li](self.key_norms[li](h))
                 if reading:
@@ -520,6 +521,8 @@ class VisualSelectionOffsetModel(nn.Module):
                         joint = head["key"](keys) + head["question"](u[b])
                         logits = logits + head["score"](joint.tanh()).squeeze(-1)
                     patch_prob = logits.softmax(dim=0)
+                if getattr(self, "patch_read", False):
+                    patch_reads.append(self.question_reads[li](h, question[b], valid[b], patch_prob))
                 merged_prob = patch_prob.reshape(-1, 4).sum(dim=1)
                 if probe is not None and "override_merged_maps" in probe:
                     if self.training or torch.is_grad_enabled() or len(segments) != 1:
@@ -582,7 +585,9 @@ class VisualSelectionOffsetModel(nn.Module):
             else:
                 normalized = self.value_norms[li](z)
                 projected = self.value_blocks[li](normalized)
-                if hasattr(self, "question_reads"):
+                if patch_reads:
+                    projected = projected + torch.stack(patch_reads)
+                elif hasattr(self, "question_reads"):
                     projected = self.question_reads[li](normalized, u, projected)
                 block = projected * beta[:, li, None]
             blocks.append(block)

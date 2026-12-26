@@ -1,8 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
-[[ $# == 0 ]] || exit 2
-modes=(pathvqa_single17_seed44 pathvqa_c_qmap_seed45 pathvqa_c_qmap_seed46)
+if [[ $# == 0 ]]; then
+  modes=(pathvqa_single17_seed44 pathvqa_c_qmap_seed45 pathvqa_c_qmap_seed46)
+elif [[ $# == 1 && $1 == gate4 ]]; then
+  modes=(pathvqa_c_qmap_seed45 pathvqa_c_qmap_seed46 pathvqa_c_image_only_seed45 pathvqa_c_image_only_seed46)
+else
+  exit 2
+fi
 export PYTHONUNBUFFERED=1
 PY="${V1_PYTHON:-/root/miniconda3/bin/python}"
 MODEL="${MMRL_MODEL_PATH:-/root/autodl-tmp/model}"
@@ -51,6 +56,8 @@ for mode in "${modes[@]}"; do
     pathvqa_single17_seed44) opts+=(--single17) ;;
     pathvqa_c_qmap_seed45) opts+=(--visual-prompt-mode c_qmap); seed=45 ;;
     pathvqa_c_qmap_seed46) opts+=(--visual-prompt-mode c_qmap); seed=46 ;;
+    pathvqa_c_image_only_seed45) opts+=(--visual-prompt-mode c_image_only); seed=45 ;;
+    pathvqa_c_image_only_seed46) opts+=(--visual-prompt-mode c_image_only); seed=46 ;;
     *) exit 2 ;;
   esac
   step train -m pathvqa.train_visual_selection_prefix --dataset "$dataset" \
@@ -74,4 +81,8 @@ print("[VALIDATED]", sys.argv[1], s["overall_accuracy"])' "$ev/${dataset}_summar
   printf 'stage=completed\nexit_code=0\nfinished=%s\n' "$(date -Is)" > "$out/exit_status.txt"
   out=
 done
+if [[ ${1:-} == gate4 ]]; then
+  mark cpu_analysis
+  CUDA_VISIBLE_DEVICES="" OMP_NUM_THREADS=1 "$PY" -B -m diagnostics.pathvqa_gate4 "$SUITE"
+fi
 mark completed

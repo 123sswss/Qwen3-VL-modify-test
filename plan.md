@@ -1049,3 +1049,8 @@ cross6 endovis_base 2026-12-25 22:46:01 exit 0，endovis_w3 23:08 训练进度43
 2026-12-26 SLAKE English C-qmap seed44 epoch5诊断，冻结同一模型，1053题无指令 greedy32。S0复测，S1固定4918题训练摘要均值，S2固定同训练集门控概率均值，S3三层均分。串行，保持开机。
 2026-12-26 19:23:26 slgate_726cad0 S0–S3 已全部完成，SUITE_DONE，保持开机。
 2026-12-26 R3-A → R3-B 单次串行，bash run_w3_read.sh r3，PathVQA seed44/data42，5轮90/10，读写及新增分支3e-4，epoch5无指令Validation greedy32，保持开机。C-qmap + W3上新增三层各自32维patch逐词交互，A逐通道，B动态32×32矩阵，零初始化上投影。
+2026-12-26 19:50:23 +08 启动 9f08a49，PID497190，pathvqa/outputs/阶段一/WG/w3_read_20261226_195023_497190，日志同级 r3_9f08a49.log；order=r3a,r3b，shutdown=0。
+2026-12-26 22:54:34 R3-A成功，R3-B已自动启动，23:19进度432/3075，保持开机。
+2026-12-26 R3-B已停。23:33:31 启动单次 PathVQA base_no_instruction_20261226_2333 验证，PID504387。复用实验七 LoRA r2/r8、CoCoOp 的seed44无指令预测对照。
+2026-12-27 00:39:14 PathVQA无指令Base验证完成，6259题，长答格式限制已记录，CPU统计完成。
+2026-12-27 单次授权 gate4，PathVQA W3 C-qmap 45/46 → Image-only 45/46，90/10，5轮，epoch5仅无指令Validation，保持开机。结束后CPU三种子同图配对。另CPU只读分析GQA-10K W3与C-qmap。

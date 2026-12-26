@@ -31,7 +31,7 @@ from slake.visual_selection_prefix import (EXPECTED_TRAINABLE, VisualSelectionPr
                                            VALUE_TOTALS, WG_TOTALS, SPATIAL_EXTRA, SINGLE17_REMOVED)
 from slake.visual_selection_write_heads import TOTALS, install_head
 from slake.visual_selection_prefix_v20 import VisualSelectionPrefixV20Model
-from slake.visual_selection_prefix_ablation import ABLATION_CLASSES, EXPECTED_TOTALS, W3_ABLATIONS
+from slake.visual_selection_prefix_ablation import ABLATION_CLASSES, EXPECTED_TOTALS, W3_ABLATIONS, READ_EXTRA
 from slake.visual_selection_prefix_direct import (
     EXPECTED_TRAINABLE_DIRECT,
     VisualSelectionPrefixDirectModel,
@@ -133,6 +133,8 @@ class V1Trainer(Trainer):
         }
         if "map_logit_scales" in groups:
             rates["map_logit_scales"] = 1e-3
+        if "question_reads" in groups:
+            rates["question_reads"] = self.read_write_learning_rate
         if "interaction" in groups:
             rates["interaction"] = self.read_write_learning_rate
         if "alpha" in groups:
@@ -308,7 +310,7 @@ def real_batch_preflight(
     mode = getattr(model, "ablation_mode", None)
     if mode == "c_static":
         required = ("p20", "visual_s8", "visual_av10")
-    elif mode == "c_qmap":
+    elif mode in ("c_qmap", *READ_EXTRA):
         required = tuple(name for name in required if not name.startswith("query_heads.")) + tuple(
             f"query_heads.{i}.query" for i in range(3)
         )
@@ -318,6 +320,9 @@ def real_batch_preflight(
         required = tuple(name for name in required if not name.startswith(
             ("text_projection.","question_","layer_gate.","query_heads."))) + (
             "layer_gate.logits",) + tuple(f"query_heads.{i}.query" for i in range(3))
+    if mode in READ_EXTRA:
+        active_head = "gate" if mode == "r1" else "up"
+        required += tuple(f"question_reads.{i}.{active_head}.weight" for i in range(3))
     if hasattr(model, "gate_pool"):
         required += ("gate_pool.weight",)
     inactive = [name for name in required if model.first_backward_gradients.get(name, 0) <= 0]
@@ -333,7 +338,7 @@ def real_batch_preflight(
             if float(model.debug_context["offset_rms"]) != 0:
                 raise RuntimeError("C-static applied a conditional offset")
             path_audit["dynamic_modules_absent_and_offset_zero"] = True
-        elif mode == "c_qmap":
+        elif mode in ("c_qmap", *READ_EXTRA):
             for head in model.query_heads:
                 zeros = head.query.new_zeros((2, 128), requires_grad=True)
                 if not torch.equal(head(zeros), head(zeros + 1)):
@@ -642,7 +647,7 @@ def parse_training_args(argv=None):
         choices=(
             "split18", "unified20", "deep5_l16_23",
             "deep20_split_lr_l16_23", "direct_summary", "evidence_token",
-            "c_static", "c_qmap", "c_gate", "c_no_visual", "c_image_only", "v20",
+            "c_static", "c_qmap", "c_gate", "c_no_visual", "c_image_only", "v20", *READ_EXTRA,
         ),
         default="split18",
     )
@@ -672,6 +677,10 @@ def parse_training_args(argv=None):
     heads.add_argument("--head-learning-rates", type=float, nargs=2, metavar=("READ", "WRITE"),
                        choices=(1e-4, 3e-4), help="Separate value_blocks and prefix_output base LRs")
     args = parser.parse_args(argv)
+    if args.visual_prompt_mode in READ_EXTRA and not (
+        args.dataset == "pathvqa" and args.wg_variant == "w3" and args.answer_90_10
+    ):
+        parser.error("R1/R2 require PathVQA W3 with 90/10")
     if args.dataset in COUNTS and not (
         args.wg_variant == "w3" and args.answer_90_10 and not args.spatial_reading
         and not args.token_reading and args.visual_prompt_mode in ("split18", "c_qmap")
@@ -741,7 +750,7 @@ def parse_training_args(argv=None):
         raise ValueError(f"save epochs must be within [1,{args.epochs}]: {save_epochs}")
     if args.visual_prompt_mode != "split18" and args.visual_av10_learning_rate != 1e-4:
         raise ValueError("--visual-av10-learning-rate only applies to split18")
-    read_write_modes = {"split18", "c_qmap", "c_gate", "c_image_only", "c_no_visual", "evidence_token"}
+    read_write_modes = {"split18", "c_qmap", "c_gate", "c_image_only", "c_no_visual", "evidence_token", *READ_EXTRA}
     if args.read_write_learning_rate != 1e-4 and args.visual_prompt_mode not in read_write_modes:
         raise ValueError("--read-write-learning-rate requires the complete V1 read/write head")
     return args, head_config, loss_policy, save_epochs

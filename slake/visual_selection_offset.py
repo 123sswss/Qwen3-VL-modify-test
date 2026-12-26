@@ -580,7 +580,11 @@ class VisualSelectionOffsetModel(nn.Module):
             elif getattr(self, "write_head", None) in ("d1", "d3"):
                 block = self.value_norms[li](z)
             else:
-                block = self.value_blocks[li](self.value_norms[li](z)) * beta[:, li, None]
+                normalized = self.value_norms[li](z)
+                projected = self.value_blocks[li](normalized)
+                if hasattr(self, "question_reads"):
+                    projected = self.question_reads[li](normalized, u, projected)
+                block = projected * beta[:, li, None]
             blocks.append(block)
             diagnostics[f"map{layer}_entropy_norm"] = torch.stack(entropies).mean().detach()
             diagnostics[f"map{layer}_top_mass"] = torch.stack(top_mass).mean().detach()

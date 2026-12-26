@@ -1035,3 +1035,9 @@ M2 四组完成 2026-12-25 14:58:28，exit 0，保持开机。
 S4-B 18:20:36成功，A已接续，19:31训练42%。
 2026-12-25 21:21:36 S4-B→A队列完成 exit 0，保持开机，无后续任务。
 2026-12-25 run_cross6.sh 串行探索，GQA-10K Base → EndoVis-18-VQLA Base → EndoVis W3 → EndoVis W3 C-qmap → GQA W3 → GQA W3 C-qmap。seed44/data42，90/10，读写3e-4，batch2累积16修正，5轮存3/4/5，仅验证末轮。统一长边上限640，原问题贪心32，短答案忽略大小写、空格差异及句尾英文句点，EndoVis 连字符和下划线换空格，另报去器官题结果。完成保持开机。
+2026-12-25 21:41:27 +08:00 已启动 pathvqa/outputs/阶段一/WG/cross6_20261225_214127_459912，6100971，PID 459912，shutdown=0。两套训练与验证图片路径无交集，CPU样本组批通过。
+cross6 gqa_base 22:21:07 exit 0，EndoVis Base 22:42:37 已完成2404/2769。
+cross6 endovis_base 2026-12-25 22:46:01 exit 0，endovis_w3 23:08 训练进度436/1410。
+2026-12-26 00:05:19 endovis_w3 exit 0。00:55:22 endovis_c_qmap 954/1410，后续GQA W3、C-qmap。
+2026-12-26 cross6 全六组 exit 0。EndoVis C-qmap 01:25:12，GQA W3 02:30:50，GQA C-qmap 03:35:42 完成，保持开机。
+2026-12-26 run_w3_read.sh，单次串行R1 → R2，W3 C-qmap 为参照，PathVQA seed44/data42，90/10，5轮存3/4/5，batch2累积16修正，读写和新读取分支3e-4，epoch5无额外指令 Validation greedy32，保持开机。R1 逐层64通道 1+0.5*tanh，门投影初始零。R2 逐层秩32动态投影，tanh门，无偏置，升维初始零。筛选标准3868/6259，较基线至少+1pp。

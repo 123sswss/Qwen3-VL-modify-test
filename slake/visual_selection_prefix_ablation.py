@@ -14,7 +14,35 @@ from slake.visual_selection_prefix import (
 
 EXPECTED_TOTALS = {"c_static": 69_632, "c_qmap": 1_815_811, "c_no_visual": 1_846_531,
                    "c_image_only":1_470_339, "c_gate": 1_864_579}
-W3_ABLATIONS = ("c_qmap", "c_gate", "c_image_only")
+READ_EXTRA = {"r1": 24_768, "r2": 264_192}
+EXPECTED_TOTALS.update({k: EXPECTED_TOTALS["c_qmap"] + n for k, n in READ_EXTRA.items()})
+W3_ABLATIONS = ("c_qmap", "c_gate", "c_image_only", *READ_EXTRA)
+
+
+class QuestionRead(nn.Module):
+    """Modulate projected channels (R1) or add a rank-32 conditional read (R2)."""
+    def __init__(self, mode):
+        super().__init__()
+        if mode == "r1":
+            self.gate = nn.Linear(128, 64)
+            nn.init.zeros_(self.gate.weight)
+            nn.init.zeros_(self.gate.bias)
+        elif mode == "r2":
+            self.down = nn.Linear(2560, 32, bias=False)
+            self.gate = nn.Linear(128, 32, bias=False)
+            self.up = nn.Linear(32, 64, bias=False)
+            nn.init.zeros_(self.up.weight)
+        else:
+            raise ValueError(mode)
+
+    def forward(self, normalized, question, projected):
+        gate = self.gate(question).tanh()
+        if hasattr(self, "up"):
+            return projected + self.up(self.down(normalized) * gate)
+        return projected * (1 + 0.5 * gate)
+
+
+
 QUESTION_MODULES = ("text_projection", "question_depthwise", "question_pointwise", "question_norm", "question_pool")
 DYNAMIC_MODULES = (
     "text_projection", "question_depthwise", "question_pointwise", "question_norm",
@@ -49,8 +77,13 @@ class V1AblationModel(VisualSelectionPrefixModel):
                 delattr(self, name)
         elif self.ablation_mode == "c_gate":
             self.layer_gate = SharedLayerLogits(self.layer_gate.bias)
-        elif self.ablation_mode in ("c_qmap", "c_image_only"):
+        elif self.ablation_mode in ("c_qmap", "c_image_only", *READ_EXTRA):
             self.query_heads = nn.ModuleList(SharedMapQuery(head.bias) for head in self.query_heads)
+            if self.ablation_mode in READ_EXTRA:
+                with torch.random.fork_rng(devices=[]), torch.device("cpu"):
+                    self.question_reads = nn.ModuleList(
+                        QuestionRead(self.ablation_mode) for _ in range(3)
+                    ).to(device=self.p20.device, dtype=torch.float32)
             if self.ablation_mode == "c_image_only":
                 self.layer_gate = SharedLayerLogits(self.layer_gate.bias)
                 for name in QUESTION_MODULES:
@@ -78,11 +111,11 @@ class V1AblationModel(VisualSelectionPrefixModel):
             "global_rng_unchanged": True,
             "query_initialization": (
                 "original_Linear128_bias_clone_Uniform(-1/sqrt(128),1/sqrt(128)); original_query_at_u_zero"
-                if self.ablation_mode in ("c_qmap","c_image_only") else None
+                if self.ablation_mode in ("c_qmap","c_image_only", *READ_EXTRA) else None
             ),
             "query_vectors": (
                 [head.query.detach().cpu().tolist() for head in self.query_heads]
-                if self.ablation_mode in ("c_qmap","c_image_only") else None
+                if self.ablation_mode in ("c_qmap","c_image_only", *READ_EXTRA) else None
             ),
         }
         if self.ablation_mode in ("c_image_only", "c_gate"):
@@ -124,6 +157,8 @@ class V1AblationModel(VisualSelectionPrefixModel):
             + list(self.value_blocks.parameters()),
             "prefix_output": list(self.prefix_output.parameters()),
         }
+        if self.ablation_mode in READ_EXTRA:
+            groups["question_reads"] = list(self.question_reads.parameters())
         if self.ablation_mode != "c_image_only":
             groups["question_context"] = [p for name in QUESTION_MODULES for p in getattr(self,name).parameters()]
         if self.ablation_mode != "c_no_visual":
@@ -148,6 +183,8 @@ class V1AblationModel(VisualSelectionPrefixModel):
             expected.pop("visual_av10")
         else:
             expected["maps"] = 399_744
+            if self.ablation_mode in READ_EXTRA:
+                expected["question_reads"] = READ_EXTRA[self.ablation_mode]
             if self.ablation_mode == "c_image_only":
                 expected.pop("question_context")
                 expected["layer_condition"] -= 384
@@ -232,5 +269,13 @@ class V1ImageOnlyModel(V1AblationModel):
     ablation_mode = "c_image_only"
 
 
+class R1Model(V1AblationModel):
+    ablation_mode = "r1"
+
+
+class R2Model(V1AblationModel):
+    ablation_mode = "r2"
+
+
 ABLATION_CLASSES = {cls.ablation_mode: cls for cls in (
-    V1StaticModel, V1QMapModel, V1NoVisualModel, V1ImageOnlyModel, V1GateModel)}
+    V1StaticModel, V1QMapModel, V1NoVisualModel, V1ImageOnlyModel, V1GateModel, R1Model, R2Model)}

@@ -7532,3 +7532,32 @@ w3_s4_b_seed44_answer90_stop10_lr3e4_5ep，e8dcc3c，PathVQA seed44/data42，5�
 ## 2026-12-25 21:21:36 W3 S4-A 完成
 w3_s4_a_seed44_answer90_stop10_lr3e4_5ep，e8dcc3c，PathVQA seed44/data42，5轮90/10，读写3e-4，首位正文CE双倍按N+1归一，单token直接权重不变。无额外指令 Validation epoch5，A及队列exit 0。/root/autodl-tmp/Qwen3-VL-modify-test/pathvqa/outputs/阶段一/WG/w3_s4_20261225_151844_449279/a/eval_validation_no_instruction/epoch_5/。Overall 3782/6259 60.4250% [58.9069,61.8329]，Yes/No 92.128，Free 28.813，how/other/what/when/where/why 10.0775/0/22.9592/0/74.3276/4.7619。
 相对WG/20261221_115122_7160/w3按题号、图、问题、答案配对，改对/改错和图像聚类bootstrap 5000次seed42未校正95%差值区间pp：Overall 215/261 [-1.4750,.0317]，YN 68/96 [-1.6812,-.0948]（yes净−22、no净−6），Free 147/165 [-1.7443,.6450]，What 120/134 [-1.8943,.7897]，Where 22/27 [-4.6119,2.1846]。相对B总201/225，YN 75/77，Free126/148。M2 W3-44定义的221首位窄负救回57，182后续全中救回56，221窄胜保住118。W3/B/A开放题单token 292/284/281（425），多token 629/641/622（2709）。
+
+## 2026-12-25 22:21:07 cross6 gqa_base
+6100971，GQA-10K Validation，/root/autodl-tmp/model 零样本基座，无训练seed或epoch，原问题贪心32，长边≤640，忽略大小写、空白差异和末尾英文句点。exit 0。/root/autodl-tmp/Qwen3-VL-modify-test/pathvqa/outputs/阶段一/WG/cross6_20261225_214127_459912/gqa_base/eval_validation_no_instruction/base/
+Overall 606/5000 12.12%，choose 251/635 39.5276%，verify 18/1087 1.6559%，query 323/2496 12.9407%，logical 14/625 2.24%，compare 0/157。4184条超过5词，2881条未精确匹配但含完整参考答案词串（不能视为正确）。附加离线诊断：参考答案为yes/no的1838题，严格匹配32，忽略开头空白和星号后以独立yes/no开头1649，首词判对1415/1838，未命中按错计。仅分析格式影响。
+
+## 2026-12-25 M2 追加 EOS 与第二名续词离线核查
+复用 c2e20f5 PathVQA Validation seed44/data42 epoch5 90/10 无指令 /root/autodl-tmp/Qwen3-VL-modify-test/pathvqa/outputs/阶段一/WG/m1_m2_seed44_20261225_141845_445920/{w3,c_qmap,image_only,single17}.jsonl，无新推理，Overall EM 依次61.1599/60.7925/60.8084/60.8883%。开放题EM错、非空词级严格前缀、历史与复算分歧位置相同且复算停止 → 目标rank2 → gap≤1 → 教师强制余下含停止全中，W3 26/8/5/2，C-qmap 20/4/1/0，Image-only 20/1/0/0，Single17 15/5/3/2。W3五例停止/目标概率 .5943/.3604、.5643/.2665、.5183/.4036、.5880/.4041、.2709/.1280，末两例余下全中。后验诊断，未改变评分。
+
+## M2 paired audit · PathVQA Validation seed44/data42 epoch5 90/10 无指令
+离线复用 c2e20f5 的 /root/autodl-tmp/Qwen3-VL-modify-test/pathvqa/outputs/阶段一/WG/m1_m2_seed44_20261225_141845_445920/{w3,c_qmap,image_only,single17}.jsonl 及原始 comparisons。逐题核验 ID、图、题面、参考文本与目标序列。完整各组各分项、95%区间和复算代码见本地 M2_paired_audit.md。无新推理。四组依次 Overall EM 61.15993/60.79246/60.80844/60.88832，词F1 63.60388/63.10908/63.11442/63.22343，正文教师强制逐题平均NLL 1.04350/1.06033/1.05561/1.03950。Free EM 29.38736/29.22782/29.54690/29.35546，NLL 1.84053/1.87061/1.88877/1.83757。
+W3−C-qmap 按图配对 bootstrap 5000次 seed42，未校正。共同错2232题中开放2081题738图，NLL胜1129负952，均差−.04863 [−.08363,−.01597]，几何平均概率差+.52110pp [.04466,1.01663]，算术平均+.03268pp，sigmoid差+.29927pp，词F1差+.26152pp，后三者区间跨零。1962多token共同错，首位NLL差−.18018 [−.24918,−.10930]，其余正文−.00358 [−.02756,.02166]。共同错YN 151题NLL差+.08655 [−.20403,.37482]。开放题仅W3对137，仅C对132，两者都对784。后验子集仅诊断，保留既有EM。
+
+## 2026-12-25 22:46:01 cross6 endovis_base
+6100971，EndoVis-18-VQLA Validation，/root/autodl-tmp/model 零样本基座，无训练seed或epoch。原问题贪心32，长边≤640，忽略大小写、空白差异、末尾英文句点，连字符和下划线转空格。exit 0。/root/autodl-tmp/Qwen3-VL-modify-test/pathvqa/outputs/阶段一/WG/cross6_20261225_214127_459912/endovis_base/eval_validation_no_instruction/base/
+Overall 0/2769 0.00%，organ 0/447，location 0/1161，state 0/1161，non_organ 0/2322。无空答，1006种输出，2628条超过5词。71条含完整参考词串均为状态题，不能视为正确。器官题参考均kidney，回答324提及liver，0提及kidney或renal。格式与内容偏差并存。
+
+## EndoVis-18-VQLA train-only majority audit
+CPU确定性统计，无seed/epoch，源 /root/autodl-tmp/dataset/EndoVis-18-VQLA/{train,validation}.json。训练9014按题型或原始问题字符串查最高频答案，同频取字典序最小，验证2769，无未见键，序列1/5/16，不用图像或框。输出为本条，无独立预测文件。type_majority (3键) 1256/2769 45.3593%，organ 447/447，state 479/1161，location 330/1161，non_organ 809/2322。question_majority (17键) 1600/2769 57.7826%，organ 447/447，state 604/1161，location 549/1161，non_organ 1153/2322。事后探索性数据偏差检查。
+
+## 2026-12-26 00:05:19 cross6 endovis_w3
+w3_endovis_w3_seed44_answer90_stop10_lr3e4_5ep，6100971，EndoVis-18-VQLA seed44/data42 W3 90/10 读写3e-4 batch2累积16修正，epoch5 Validation 无额外指令贪心32，长边≤640，同Base规范化，exit 0。/root/autodl-tmp/Qwen3-VL-modify-test/pathvqa/outputs/阶段一/WG/cross6_20261225_214127_459912/endovis_w3/eval_validation_no_instruction/epoch_5/
+Overall 1743/2769 62.9469%，organ 447/447 100%，state 595/1161 51.2489%，location 701/1161 60.3790%，non_organ 1296/2322 55.8140%。超过5词0条。相对按训练原问题众数基线，location改对219改错67，seq_1/5/16净+36/+66/+50，state改对173改错182，分序列净−34/+3/+22。仅作偏差诊断。
+
+## 2026-12-26 cross6 完成与配对复核
+6100971，seed44/data42，W3 90/10 读写3e-4，batch2修正累积16，5轮，epoch5 Validation 原问题贪心32，长边≤640，沿用各自Base规范化。C-qmap只替换空间Query为问题无关，保留动态Gate。共同路径 /root/autodl-tmp/Qwen3-VL-modify-test/pathvqa/outputs/阶段一/WG/cross6_20261225_214127_459912/{mode}/eval_validation_no_instruction/epoch_5/summary.json 和 predictions.json。各项 exit 0。
+01:25:12 endovis_c_qmap，w3_endovis_c_qmap_seed44_answer90_stop10_lr3e4_5ep，EndoVis-18-VQLA Overall 1729/2769 62.4413%，organ 447/447 100%，state 555/1161 47.8036%，location 727/1161 62.6184%，non_organ 1282/2322 55.2110%。
+02:30:50 gqa_w3，w3_gqa_w3_seed44_answer90_stop10_lr3e4_5ep，GQA-10K Overall 3654/5000 73.08%，choose 583/635 91.8110%，verify 970/1087 89.2364%，query 1442/2496 57.7724%，logical 547/625 87.52%，compare 112/157 71.3376%。
+03:35:42 gqa_c_qmap，w3_gqa_c_qmap_seed44_answer90_stop10_lr3e4_5ep，GQA-10K Overall 3671/5000 73.42%，choose 580/635 91.3386%，verify 962/1087 88.5005%，query 1462/2496 58.5737%，logical 549/625 87.84%，compare 118/157 75.1592%。
+按ID、问题、文件、参考及题型配对。W3独对/C独对，按图5000次配对bootstrap seed42，未校正95%区间pp。EndoVis 447帧 Overall 162/148 [−.749,1.770]，location 64/90 [−4.296,−.173]，state 98/58 [1.300,5.622]，organ全同。seq1/5/16位置净−13/−19/+6，状态+16/+40/−16，按帧区间未计同一视频时序相关。GQA 374图 Overall 219/236 [−1.197,.481]，choose 17/14 [−1.364,2.319]，verify 30/22 [−.578,2.074]，query 144/164 [−2.206,.618]，logical 14/16 [−2.142,1.526]，compare 14/20 [−10.494,3.269]。

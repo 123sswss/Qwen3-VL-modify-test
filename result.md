@@ -816,3 +816,10 @@ M2 W3 44 开放题短答29中26复现同位停止，仅5题停止与正确续词
 M2开放题首位接近的W3错题221中182后续教师强制含停止全中，首位窄胜的正确题同为221。EndoVis-18-VQLA核验完成，纯问题查表1600/2769。
 W3 S4-B seed44 无指令Validation 60.8084%，相对W3净−22，开放题+4，判断题−26，Where+9。182候选救回57，原W3换seed45也救回56。
 S4-A W3 seed44 PathVQA 无指令 Validation 60.4250%，较原版净−46，判断−28，开放−18，182候选救回56，221窄胜保住118。两组均未胜过原W3。
+2026-12-25 cross6 GQA-10K Base 原问题 Validation EM 12.12%，参考为yes/no的1838题严格匹配32，离线首词诊断1415，格式影响大。
+M2追加 PathVQA W3 seed44 开放题历史严格短答同位置复算停止26，续词第二8，gap≤1有5，后续含结束位全中2。范围有限。
+M2 paired audit，PathVQA Val seed44 epoch5，W3/C-qmap共同错2081开放题，W3正文NLL低.04863，1129胜952负。多token优势集中在首位，开放题净多对5题。Single17开放NLL略低于W3。完整报告 M2_paired_audit.md。
+cross6 EndoVis-18-VQLA Base 原问题 Validation EM 0/2769，无空答，2628条超过5词，器官题447例均未提及kidney或renal。
+EndoVis-18-VQLA 验证集训练答案众数基线，题型45.36%，原问题57.78%（17键，去器官49.66%，位置47.29%），无需图像。
+cross6 EndoVis W3 seed44 ep5 Val 62.95%，去器官55.81%，位置60.38%较原问题众数+13.09pp，状态51.25%低0.78pp。
+cross6 seed44 ep5 Val W3/C-qmap EndoVis 62.95/62.44，状态+40位置−26；GQA-10K 73.08/73.42，净−17。两项总分配对区间均跨零，未观察到稳定空间Query增益。

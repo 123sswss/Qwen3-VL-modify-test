@@ -19,7 +19,9 @@ def build(mode):
 
 class ReadTest(unittest.TestCase):
     def test_read(self):
+        torch.random.default_generator.manual_seed(42)
         batch = _batch()
+        batch["pixel_values"] = batch["pixel_values"].bfloat16()
         baseline = build("c_qmap")
         expected = baseline(**batch).loss.detach()
         for mode in ("r1", "r2"):

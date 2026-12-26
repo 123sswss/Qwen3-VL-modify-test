@@ -7561,3 +7561,15 @@ Overall 1743/2769 62.9469%，organ 447/447 100%，state 595/1161 51.2489%，loca
 02:30:50 gqa_w3，w3_gqa_w3_seed44_answer90_stop10_lr3e4_5ep，GQA-10K Overall 3654/5000 73.08%，choose 583/635 91.8110%，verify 970/1087 89.2364%，query 1442/2496 57.7724%，logical 547/625 87.52%，compare 112/157 71.3376%。
 03:35:42 gqa_c_qmap，w3_gqa_c_qmap_seed44_answer90_stop10_lr3e4_5ep，GQA-10K Overall 3671/5000 73.42%，choose 580/635 91.3386%，verify 962/1087 88.5005%，query 1462/2496 58.5737%，logical 549/625 87.84%，compare 118/157 75.1592%。
 按ID、问题、文件、参考及题型配对。W3独对/C独对，按图5000次配对bootstrap seed42，未校正95%区间pp。EndoVis 447帧 Overall 162/148 [−.749,1.770]，location 64/90 [−4.296,−.173]，state 98/58 [1.300,5.622]，organ全同。seq1/5/16位置净−13/−19/+6，状态+16/+40/−16，按帧区间未计同一视频时序相关。GQA 374图 Overall 219/236 [−1.197,.481]，choose 17/14 [−1.364,2.319]，verify 30/22 [−.578,2.074]，query 144/164 [−2.206,.618]，logical 14/16 [−2.142,1.526]，compare 14/20 [−10.494,3.269]。
+
+## 2026-12-26 15:09:44 w3_r1_seed44_answer90_stop10_lr3e4_5ep
+aac0188，PathVQA seed44/data42，W3 C-qmap 加逐层64通道 1+0.5*tanh 零初始化门，1840579参数，90/10，读写及新分支3e-4，batch2修正累积16。固定epoch5，无额外指令 Validation greedy32，exit 0。/root/autodl-tmp/Qwen3-VL-modify-test/pathvqa/outputs/阶段一/WG/w3_read_20261226_120915_483577/r1/eval_validation_no_instruction/epoch_5/
+Overall 3773/6259 60.2812%，YN 91.7760%，Free 28.8768%，how/other/what/when/where/why 11.6279/7.1429/23.0377/0/73.8386/0，开放题型宏平均19.2745%。相对 WG/after_20261223_111249_3868_seed44/c_qmap，按题号图问题参考配对，图像聚类bootstrap 5000次seed42未校正95%差值区间pp。Overall改对193改错225，−0.5113 [−1.1594,.1588]，YN 70/91 [−1.4688,.1262]，Free 123/134 [−1.4066,.6706]，Where 18/28 [−5.6235,.7335]。未达3868题。
+
+## 2026-12-26 R1 通道门与问题摘要 CPU 离线监控
+PathVQA Validation seed44/data42 无额外指令，同上 R1 epoch5 EM 60.2812、C-qmap epoch5 60.7925，另含R2 epoch4训练中检查点无本次评分。源 /root/autodl-tmp/Qwen3-VL-modify-test/pathvqa/outputs/阶段一/WG/ 下 w3_read_20261226_120915_483577/{r1,r2} 与 after_20261223_111249_3868_seed44/c_qmap 的 train.log、v1_diagnostics.jsonl、checkpoints/epoch_*/visual_selection_prefix.pt、R1 preflight_ablation_roundtrip 和原比较文件。使用 /root/autodl-tmp/model 的 tokenizer.json 与词嵌入表，CPU FP32复算原问题轻量编码和门值，无视觉前向、新生成或评分改动。仅台账记录。
+每20步loss日志按epoch所在轮取均值，C 1.3185/.9998/.8952/.8030/.7172，R1 1.3401/1.0090/.8993/.8107/.7273，R2前四轮1.3133/.9990/.8864/.7878。R1新分支154个梯度采样均非零，末轮中位.00928。R1相对C的Yes/No净−11/−10。
+6259题，R1门偏移0.5*tanh均方根.19718，去每通道均值后能量占80.23%，|tanh|>.95占2.76%。按题中心化PCA，R1初始化/ep3/ep5摘要PC1占32.96/99.26/99.10%，C ep5 99.69%，R2 ep4 99.04%。R1文本投影后按词平均PC1初始32.85%，ep5 95.86%，卷积后均值96.80%，归一化后均值87.13%（仅对照，实际池化值取未归一化分支）。R1 ep5与R2 ep4门输出tanh的PC1分别99.34/99.53%，按原问题去重2713条后99.66/99.64%，逐题L2归一后97.68/98.03%，逐通道标准化后86.25/94.23%。以原问题字符串排序去重索引mod5分折，层门beta线性拟合各自通道门，折外总R² 0.975822/0.994002。反映门值可预测性，不代表对视觉向量的调制冗余或因果掉分。
+
+## 问题摘要 PC1 门值敏感性 CPU 离线复核
+沿用上一条 M2之后的 R1 通道门诊断源、PathVQA Validation 6259题 seed44/data42，C-qmap与R1 epoch5、R2 epoch4。原始EM依次60.7925/60.2812/未评；无新生成或干预准确率。按各检查点在同一验证集估计中心与主轴，保留均值，仅重算门控。只留PC1 / 去PC1 / 只留均值时，Layer Gate 对原值平均TV依次 C .00473/.39679/.39789，R1 .02355/.44935/.45043，R2 .01368/.34128/.34303。只留PC1最大层变化率 .032%/18.629%/25.403%，R1/R2 新通道门平方误差除以跨题总离差平方和 .002443/.003357。仅描述门值，未检验任务充分性。输出本条。

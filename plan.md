@@ -1041,3 +1041,6 @@ cross6 endovis_base 2026-12-25 22:46:01 exit 0，endovis_w3 23:08 训练进度43
 2026-12-26 00:05:19 endovis_w3 exit 0。00:55:22 endovis_c_qmap 954/1410，后续GQA W3、C-qmap。
 2026-12-26 cross6 全六组 exit 0。EndoVis C-qmap 01:25:12，GQA W3 02:30:50，GQA C-qmap 03:35:42 完成，保持开机。
 2026-12-26 run_w3_read.sh，单次串行R1 → R2，W3 C-qmap 为参照，PathVQA seed44/data42，90/10，5轮存3/4/5，batch2累积16修正，读写和新读取分支3e-4，epoch5无额外指令 Validation greedy32，保持开机。R1 逐层64通道 1+0.5*tanh，门投影初始零。R2 逐层秩32动态投影，tanh门，无偏置，升维初始零。筛选标准3868/6259，较基线至少+1pp。
+2026-12-26 12:09:15 +08:00 已启动 pathvqa/outputs/阶段一/WG/w3_read_20261226_120915_483577，aac0188，PID 483577，shutdown=0。5项CPU测试通过，R1真批梯度与生成回读通过，新分支梯度范数0.005005。
+2026-12-26 15:09:44 R1完成 exit 0，17:20:07 R2训练2368/3075。
+2026-12-26 run_pathvqa_pc1.sh 排在 w3_read_20261226_120915_483577 成功结束后。冻结 PathVQA C-qmap、R1、R2 各seed44 epoch5，分别用6259条验证问题（不含标签）拟合中心和PC1，同一固定96图673题重跑原摘要、均值+PC1、去PC1保留均值、均值。原问题无指令 greedy32，按图配对bootstrap，探索性诊断，保持开机。

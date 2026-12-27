@@ -213,6 +213,11 @@ class V1AuditCallback(TrainerCallback):
                 float(p.grad.detach().float().square().sum())
                 for p in group["params"] if p.grad is not None
             ))
+        if (getattr(model, "ablation_mode", None) == "v18_private"
+                and model.init_seed in (45, 46)
+                and (self.output_dir.parent / "SKIP_2").is_file()):
+            print(f"[W3_SKIP_2] seed={model.init_seed} step={state.global_step}", flush=True)
+            raise SystemExit(42)
         if int(state.global_step) % 20 == 0:
             if any(hasattr(model,k) for k in ("write_head","value_variant","wg_variant")) and (self.output_dir.parent / "STOP").exists():
                 print("[D_STOP] suite stop requested", flush=True)
@@ -310,6 +315,10 @@ def real_batch_preflight(
     mode = getattr(model, "ablation_mode", None)
     if mode == "c_static":
         required = ("p20", "visual_s8", "visual_av10")
+    elif mode == "v18_private":
+        required += ("visual_s8", "visual_av10") + tuple(
+            f"visual_deep_{rate}_prompts.{slot}" for rate in ("low", "high") for slot in (0, 1)
+        )
     elif mode in ("c_qmap", *READ_EXTRA):
         required = tuple(name for name in required if not name.startswith("query_heads.")) + tuple(
             f"query_heads.{i}.query" for i in range(3)
@@ -373,7 +382,10 @@ def real_batch_preflight(
             if error != 0:
                 raise RuntimeError(f"Image-only offset depends on question: {error}")
             path_audit.update(question_encoder_absent=True,same_image_swapped_questions_offset_max_error=error)
-        else:
+        elif mode == "v18_private":
+            path_audit.update(visual_prompt_layers=[5, 11, 17], tokens_per_layer=[8, 10],
+                              independent_prompt_gradients_positive=True)
+        elif mode == "c_no_visual":
             if hasattr(model, "visual_s8") or hasattr(model, "visual_av10") or not model.skip_visual_prompt:
                 raise RuntimeError("C-noVisual retains visual Prompt injection")
             path_audit["visual_prompt_parameters_absent_and_injection_bypassed"] = True
@@ -647,7 +659,7 @@ def parse_training_args(argv=None):
         choices=(
             "split18", "unified20", "deep5_l16_23",
             "deep20_split_lr_l16_23", "direct_summary", "evidence_token",
-            "c_static", "c_qmap", "c_gate", "c_no_visual", "c_image_only", "v20", *READ_EXTRA,
+            "c_static", "v20", *W3_ABLATIONS,
         ),
         default="split18",
     )
@@ -677,10 +689,10 @@ def parse_training_args(argv=None):
     heads.add_argument("--head-learning-rates", type=float, nargs=2, metavar=("READ", "WRITE"),
                        choices=(1e-4, 3e-4), help="Separate value_blocks and prefix_output base LRs")
     args = parser.parse_args(argv)
-    if args.visual_prompt_mode in READ_EXTRA and not (
+    if args.visual_prompt_mode in (*READ_EXTRA, "v18_private") and not (
         args.dataset == "pathvqa" and args.wg_variant == "w3" and args.answer_90_10
     ):
-        parser.error("R1/R2 require PathVQA W3 with 90/10")
+        parser.error("This visual mode requires PathVQA W3 with 90/10")
     if args.dataset in COUNTS and not (
         args.wg_variant == "w3" and args.answer_90_10 and not args.spatial_reading
         and not args.token_reading and args.visual_prompt_mode in ("split18", "c_qmap")
@@ -750,7 +762,7 @@ def parse_training_args(argv=None):
         raise ValueError(f"save epochs must be within [1,{args.epochs}]: {save_epochs}")
     if args.visual_prompt_mode != "split18" and args.visual_av10_learning_rate != 1e-4:
         raise ValueError("--visual-av10-learning-rate only applies to split18")
-    read_write_modes = {"split18", "c_qmap", "c_gate", "c_image_only", "c_no_visual", "evidence_token", *READ_EXTRA}
+    read_write_modes = {"split18", "evidence_token", *W3_ABLATIONS}
     if args.read_write_learning_rate != 1e-4 and args.visual_prompt_mode not in read_write_modes:
         raise ValueError("--read-write-learning-rate requires the complete V1 read/write head")
     return args, head_config, loss_policy, save_epochs

@@ -8,15 +8,16 @@ from pathlib import Path
 import torch
 from torch import nn
 
+from slake.visual_selection_offset import _Visual18Block
 from slake.visual_selection_prefix import (
     CONFIG_NAME, WEIGHTS_NAME, EXPECTED_GROUP_COUNTS, VisualSelectionPrefixModel, WG_CONFIG,
 )
 
 EXPECTED_TOTALS = {"c_static": 69_632, "c_qmap": 1_815_811, "c_no_visual": 1_846_531,
-                   "c_image_only":1_470_339, "c_gate": 1_864_579}
+                   "c_image_only":1_470_339, "c_gate": 1_864_579, "v18_private": 1_901_827}
 READ_EXTRA = {"r1": 24_768, "r2": 264_192, "r3a": 350_208, "r3b": 448_512}
 EXPECTED_TOTALS.update({k: EXPECTED_TOTALS["c_qmap"] + n for k, n in READ_EXTRA.items()})
-W3_ABLATIONS = ("c_qmap", "c_gate", "c_image_only", *READ_EXTRA)
+W3_ABLATIONS = ("c_qmap", "c_gate", "c_image_only", "c_no_visual", "v18_private", *READ_EXTRA)
 
 
 class TokenRead(nn.Module):
@@ -118,6 +119,16 @@ class V1AblationModel(VisualSelectionPrefixModel):
                 self.layer_gate = SharedLayerLogits(self.layer_gate.bias)
                 for name in QUESTION_MODULES:
                     delattr(self,name)
+        elif self.ablation_mode == "v18_private":
+            # Keep block 17 and the entire parent initialization bit-identical.
+            generator = torch.Generator(device="cpu").manual_seed(self.init_seed + 51117)
+            def prompts(rows):
+                return nn.ParameterList([
+                    nn.Parameter((torch.randn(rows, 1024, generator=generator) * 0.02).to(self.p20.device))
+                    for _ in (5, 11)
+                ])
+            self.visual_deep_low_prompts = prompts(8)
+            self.visual_deep_high_prompts = prompts(10)
         elif self.ablation_mode == "c_no_visual":
             del self.visual_s8
             del self.visual_av10
@@ -193,6 +204,9 @@ class V1AblationModel(VisualSelectionPrefixModel):
             groups["question_context"] = [p for name in QUESTION_MODULES for p in getattr(self,name).parameters()]
         if self.ablation_mode != "c_no_visual":
             groups.update(visual_s8=[self.visual_s8], visual_av10=[self.visual_av10])
+        if self.ablation_mode == "v18_private":
+            groups["visual_s8"].extend(self.visual_deep_low_prompts)
+            groups["visual_av10"].extend(self.visual_deep_high_prompts)
         return groups
 
     def _audit_parameters(self):
@@ -211,6 +225,9 @@ class V1AblationModel(VisualSelectionPrefixModel):
         elif self.ablation_mode == "c_no_visual":
             expected.pop("visual_s8")
             expected.pop("visual_av10")
+        elif self.ablation_mode == "v18_private":
+            expected["visual_s8"] *= 3
+            expected["visual_av10"] *= 3
         else:
             expected["maps"] = 399_744
             if self.ablation_mode in READ_EXTRA:
@@ -251,6 +268,9 @@ class V1AblationModel(VisualSelectionPrefixModel):
                   "initialization_audit": self.initialization_audit}
         if hasattr(self, "wg_variant"):
             config.update(wg_variant=self.wg_variant, wg_config=WG_CONFIG[self.wg_variant])
+        if self.ablation_mode == "v18_private":
+            config.update(visual_prompt_layers=[5, 11, 17], visual_tokens_per_layer=[8, 10],
+                          visual_prompt_sharing=False, extra_prompt_seed=self.init_seed + 51117)
         (path / CONFIG_NAME).write_text(json.dumps(config, indent=2), encoding="utf-8")
         torch.save({n: p.detach().cpu() for n, p in self.named_parameters() if p.requires_grad}, path / WEIGHTS_NAME)
 
@@ -280,6 +300,17 @@ class V1QMapModel(V1AblationModel):
 
 class V1NoVisualModel(V1AblationModel):
     ablation_mode = "c_no_visual"
+
+
+class W3PrivateVisualModel(V1AblationModel):
+    ablation_mode = "v18_private"
+
+    def _install_capture_hooks(self):
+        # Capture on the wrapper output, after each segment has been stripped.
+        blocks = self.base_model.model.visual.blocks
+        for slot, layer in enumerate((5, 11)):
+            blocks[layer] = _Visual18Block(blocks[layer], self, prompt_slot=slot)
+        super()._install_capture_hooks()
 
 
 class SharedLayerLogits(nn.Module):
@@ -317,4 +348,4 @@ class R3BModel(V1AblationModel):
 
 ABLATION_CLASSES = {cls.ablation_mode: cls for cls in (
     V1StaticModel, V1QMapModel, V1NoVisualModel, V1ImageOnlyModel, V1GateModel, R1Model, R2Model,
-    R3AModel, R3BModel)}
+    R3AModel, R3BModel, W3PrivateVisualModel)}

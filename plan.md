@@ -1057,3 +1057,9 @@ cross6 endovis_base 2026-12-25 22:46:01 exit 0，endovis_w3 23:08 训练进度43
 2026-12-27 00:59:57 gate4 已启动，PID507870，commit 56540a9，shutdown=0。pathvqa/outputs/阶段一/WG/w3_controls_20261227_005957_507870/，总日志同级 gate4_56540a9.log；结束时自动写 paired_gate4.json。五份已有预测协议与配对检查通过。GQA CPU 分析已完成。
 2026-12-27 11:40 gate4 前三组验证成功，Image-only seed46训练1752/3075，等待验证及自动汇总。
 2026-12-27 单次授权：gate4完成后 PathVQA W3 C-gate seed45→46，空间Query动态、层权重共享，data42，5轮90/10读写3e-4，epoch5无指令Validation，保持开机。最后CPU按图配对汇总四种配置三种子及交互项。
+2026-12-27 11:45:24 +08 已挂起 PID525692，6dc4766，pathvqa/outputs/阶段一/WG/w3_controls_20261227_114524_525692/，日志同级 cgate_6dc4766.log。核对共享锁等待507870，gate4及Image-only46成功且汇总存在后串行45、46，paired_factorial.json，shutdown=0。
+2026-12-27 13:05:15 gate4及paired_gate4.json成功完成；13:13核对C-gate45已接续训练，随后46，保持开机。
+2026-12-27 16:07:51 C-gate45结束，16:42核对46正常训练613/3075，待三种子交互汇总。
+2026-12-27 19:11:45 C-gate46及三种子析因汇总全部完成，exit 0，paired_factorial.json复核通过，保持开机。
+
+2026-12-27 单次授权 1→2→6，bash run_w3_controls.sh visual6，PathVQA W3。三层独立 v18_private seed44→45→46，接 c_no_visual seed44→45→46。data42，90/10，读写3e-4，5轮存3/4/5，batch2修正累积16，epoch5仅无指令 Validation greedy32 raw。地图固定5/11/17。独立版17沿用同seed原始参数，5、11层各增加独立S8与Av10，独立CPU生成器seed+51117初始化，标准差0.02，学习率3e-5/1e-4。总参数1,901,827/1,846,531。第一组出分后默认续跑，仅用户决定跳过第2项时在本轮目录建立SKIP_2，训练中于下一优化步退出可选组，验证中等本次验证结束；异常即停，全程保持开机。共享和L系列未列入本次队列。

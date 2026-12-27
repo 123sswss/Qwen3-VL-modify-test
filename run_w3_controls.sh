@@ -5,6 +5,8 @@ if [[ $# == 0 ]]; then
   modes=(pathvqa_single17_seed44 pathvqa_c_qmap_seed45 pathvqa_c_qmap_seed46)
 elif [[ $# == 1 && $1 == gate4 ]]; then
   modes=(pathvqa_c_qmap_seed45 pathvqa_c_qmap_seed46 pathvqa_c_image_only_seed45 pathvqa_c_image_only_seed46)
+elif [[ $# == 1 && $1 == visual6 ]]; then
+  modes=(pathvqa_v18_private_seed{44,45,46} pathvqa_c_no_visual_seed{44,45,46})
 elif [[ $# == 2 && $1 == cgate && $2 =~ ^w3_controls_[0-9]{8}_[0-9]{6}_[0-9]+$ ]]; then
   modes=(pathvqa_c_gate_seed45 pathvqa_c_gate_seed46)
 else
@@ -58,7 +60,19 @@ step() {
   mark "$mode/$1"
   local log="$out/$1.log"
   shift
-  "$PY" "$@" 2>&1 | tee "$log"
+  "$PY" "$@" 2>&1 | tee "$log" || {
+    local rc=$?
+    if [[ $rc == 42 && $optional == 1 && -f "$SUITE/SKIP_2" ]] && grep -qF '[W3_SKIP_2]' "$log"; then
+      interrupted=1
+    else
+      exit "$rc"
+    fi
+  }
+}
+skip_optional() {
+  printf 'stage=skipped\nreason=SKIP_2\nfinished=%s\n' "$(date -Is)" > "$out/exit_status.txt"
+  mark "$mode/skipped"
+  out=
 }
 for mode in "${modes[@]}"; do
   out="$SUITE/$mode"
@@ -67,7 +81,14 @@ for mode in "${modes[@]}"; do
   dataset=pathvqa
   data="${PATHVQA_DATA_ROOT:-/root/autodl-tmp/dataset/pathVQA}"
   opts=()
+  optional=0
+  interrupted=0
   case "$mode" in
+    pathvqa_v18_private_seed4[456]|pathvqa_c_no_visual_seed4[456])
+      seed=${mode##*seed}
+      layout=${mode#pathvqa_}
+      opts+=(--visual-prompt-mode "${layout%_seed*}")
+      if [[ $mode == pathvqa_v18_private_seed4[56] ]]; then optional=1; fi ;;
     pathvqa_single17_seed44) opts+=(--single17) ;;
     pathvqa_c_qmap_seed45) opts+=(--visual-prompt-mode c_qmap); seed=45 ;;
     pathvqa_c_qmap_seed46) opts+=(--visual-prompt-mode c_qmap); seed=46 ;;
@@ -77,12 +98,17 @@ for mode in "${modes[@]}"; do
     pathvqa_c_gate_seed46) opts+=(--visual-prompt-mode c_gate); seed=46 ;;
     *) exit 2 ;;
   esac
+  if [[ $optional == 1 && -f "$SUITE/SKIP_2" ]]; then skip_optional; continue; fi
   step train -m pathvqa.train_visual_selection_prefix --dataset "$dataset" \
     --model-path "$MODEL" --data-root "$data" --output-dir "$out" \
     --experiment-name "w3_${mode}_answer90_stop10_lr3e4_5ep" \
     "${opts[@]}" --read-write-learning-rate 3e-4 --model-seed "$seed" \
     --epochs 5 --save-epochs 3 4 5 --wg-variant w3 --answer-90-10 \
     --batch-size 2 --gradient-accumulation 16 --correct-loss-accumulation
+  if [[ $interrupted == 1 || ( $optional == 1 && -f "$SUITE/SKIP_2" ) ]]; then
+    skip_optional
+    continue
+  fi
   ev="$out/eval_validation_no_instruction/epoch_5"
   common=(--backend visual-selection-prefix --base-model "$MODEL" --checkpoint "$out/checkpoints/epoch_5"
           --no-instruction --temperature 0 --max-new-tokens 32 --answer-mode raw --output-dir "$ev")

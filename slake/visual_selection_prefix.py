@@ -170,6 +170,16 @@ class VisualSelectionPrefixModel(nn.Module):
             self._install_first_backward_hooks()
         self._audit_parameters()
 
+    def install_triple17(self):
+        if self.method_name != "visual_selection_prefix_p20_v1_w3":
+            raise ValueError("Three independent L17 readers require plain W3")
+        # Existing capture hooks check selection_layers at runtime. Keep every
+        # Q/K, normalization, gate and projection tensor in its original slot.
+        self.selection_layers = (17, 17, 17)
+        self.triple17 = True
+        self.method_name += "_triple17"
+        self._audit_parameters()
+
     def install_single17(self):
         if self.method_name not in ("visual_selection_prefix_p20_v1_w3", "visual_selection_prefix_p20_v1_w3_a1"):
             raise ValueError("Single-layer readout requires W3 or W3 A1")
@@ -493,6 +503,8 @@ class VisualSelectionPrefixModel(nn.Module):
                 config.update(match_width=32)
         if getattr(self, "single17", False):
             config.update(single17=True, output_branches=3)
+        if getattr(self, "triple17", False):
+            config.update(triple17=True, output_branches=3, visual_prompt_layers=[17])
         if hasattr(self, "token_reading"):
             config.update(token_reading=self.token_reading)
             if self.token_reading == "a2":

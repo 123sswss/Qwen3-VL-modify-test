@@ -679,6 +679,7 @@ def parse_training_args(argv=None):
     parser.add_argument("--token-reading", choices=("a1", "a2"))
     parser.add_argument("--s4", choices=("a", "b"))
     parser.add_argument("--single17", action="store_true")
+    parser.add_argument("--triple17", action="store_true")
     parser.add_argument("--slake-english", action="store_true")
     parser.add_argument("--spatial-reading", choices=tuple(SPATIAL_EXTRA))
     parser.add_argument("--w3-native-supervision", action="store_true",
@@ -698,6 +699,12 @@ def parse_training_args(argv=None):
         and not args.token_reading and args.visual_prompt_mode in ("split18", "c_qmap")
     ):
         parser.error("Cross-domain runs require plain W3 or W3 C-qmap with 90/10")
+    if args.triple17 and not (
+        args.dataset == "pathvqa" and args.wg_variant == "w3" and args.answer_90_10
+        and args.visual_prompt_mode == "split18" and not args.single17 and not args.s4
+        and not args.spatial_reading and not args.token_reading
+    ):
+        parser.error("--triple17 requires plain PathVQA W3 with 90/10")
     if args.single17 and not (
         args.dataset == "pathvqa" and args.wg_variant == "w3" and args.answer_90_10
         and args.visual_prompt_mode == "split18" and not args.spatial_reading
@@ -784,7 +791,7 @@ def main() -> int:
         "value_variant": args.value_variant,
         "wg_variant": args.wg_variant,
         "token_reading": args.token_reading,
-        "single17": args.single17, "slake_english": args.slake_english,
+        "single17": args.single17, "triple17": args.triple17, "slake_english": args.slake_english,
         "spatial_reading": args.spatial_reading,
         "loss_policy": loss_policy,
         "epochs": args.epochs,
@@ -822,6 +829,8 @@ def main() -> int:
         model.install_token_reading(args.token_reading)
     if args.single17:
         model.install_single17()
+    if args.triple17:
+        model.install_triple17()
     if args.spatial_reading:
         model.install_spatial_reading(args.spatial_reading)
     counts = model._audit_parameters()
@@ -966,6 +975,7 @@ def main() -> int:
         "dataset": dataset_name, "model_seed": seed, "data_seed": data_seed,
         "train_split": "train", "languages": languages, "training_examples": len(dataset),
         "single17": args.single17,
+        "triple17": args.triple17,
         "train_manifest": str(split_manifest) if split_manifest is not None else None,
         "loss_policy": loss_policy,
         "answer_supervision": (

@@ -488,8 +488,10 @@ class VisualSelectionOffsetModel(nn.Module):
             diagnostics["gate_pool_summary_cos"] = torch.nn.functional.cosine_similarity(
                 u.detach(), gate_u.detach(), dim=-1).mean()
         raw_summaries = {}
-        for li, layer in enumerate(layers):
-            h_all = features[layer]
+        for li, source in enumerate(layers):
+            h_all = features[source]
+            # Distinct probe and diagnostic names for the three L17 readers.
+            layer = f"{source}_head{li}" if getattr(self, "triple17", False) else source
             if h_all.shape[0] != sum(patches):
                 raise RuntimeError(f"ViT layer {layer} contains unexpected prompt/padding tokens")
             segments = torch.split(h_all.to(device=question.device, dtype=torch.float32), patches, dim=0)

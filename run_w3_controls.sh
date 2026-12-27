@@ -5,6 +5,8 @@ if [[ $# == 0 ]]; then
   modes=(pathvqa_single17_seed44 pathvqa_c_qmap_seed45 pathvqa_c_qmap_seed46)
 elif [[ $# == 1 && $1 == gate4 ]]; then
   modes=(pathvqa_c_qmap_seed45 pathvqa_c_qmap_seed46 pathvqa_c_image_only_seed45 pathvqa_c_image_only_seed46)
+elif [[ $# == 2 && $1 == cgate && $2 =~ ^w3_controls_[0-9]{8}_[0-9]{6}_[0-9]+$ ]]; then
+  modes=(pathvqa_c_gate_seed45 pathvqa_c_gate_seed46)
 else
   exit 2
 fi
@@ -15,7 +17,9 @@ MODEL="${MMRL_MODEL_PATH:-/root/autodl-tmp/model}"
 ROOT=pathvqa/outputs/阶段一/WG
 mkdir -p "$ROOT"
 exec 9>>"$ROOT/.run.lock"
-flock -n 9 || { echo "WG suite already active"; exit 1; }
+if [[ ${1:-} != cgate ]]; then
+  flock -n 9 || { echo "WG suite already active"; exit 1; }
+fi
 SUITE="$ROOT/w3_controls_$(date +%Y%m%d_%H%M%S)_$$"
 mkdir "$SUITE"
 echo "[W3_CONTROL_SUITE] $SUITE"
@@ -37,6 +41,17 @@ mark() {
 }
 printf '%s\n' "${modes[@]}" > "$SUITE/order.txt"
 printf 'pid=%s\ncommit=%s\nshutdown=0\n' "$$" "$(git rev-parse HEAD)" > "$SUITE/config.txt"
+if [[ ${1:-} == cgate ]]; then
+  previous="$ROOT/$2"
+  printf 'after=%s\n' "$previous" >> "$SUITE/config.txt"
+  mark waiting_for_gate4
+  flock 9
+  mark checking_gate4
+  grep -Fxq 'stage=completed' "$previous/exit_status.txt"
+  grep -Fxq 'exit_code=0' "$previous/exit_status.txt"
+  grep -Fxq 'exit_code=0' "$previous/pathvqa_c_image_only_seed46/exit_status.txt"
+  [[ -s "$previous/paired_gate4.json" && ! -e "$previous/STOP" ]]
+fi
 
 step() {
   if [[ -f "$SUITE/STOP" ]]; then mark stopped; exit 130; fi
@@ -58,6 +73,8 @@ for mode in "${modes[@]}"; do
     pathvqa_c_qmap_seed46) opts+=(--visual-prompt-mode c_qmap); seed=46 ;;
     pathvqa_c_image_only_seed45) opts+=(--visual-prompt-mode c_image_only); seed=45 ;;
     pathvqa_c_image_only_seed46) opts+=(--visual-prompt-mode c_image_only); seed=46 ;;
+    pathvqa_c_gate_seed45) opts+=(--visual-prompt-mode c_gate); seed=45 ;;
+    pathvqa_c_gate_seed46) opts+=(--visual-prompt-mode c_gate); seed=46 ;;
     *) exit 2 ;;
   esac
   step train -m pathvqa.train_visual_selection_prefix --dataset "$dataset" \
@@ -84,5 +101,8 @@ done
 if [[ ${1:-} == gate4 ]]; then
   mark cpu_analysis
   CUDA_VISIBLE_DEVICES="" OMP_NUM_THREADS=1 "$PY" -B -m diagnostics.pathvqa_gate4 "$SUITE"
+elif [[ ${1:-} == cgate ]]; then
+  mark cpu_factorial
+  CUDA_VISIBLE_DEVICES="" OMP_NUM_THREADS=1 "$PY" -B -m diagnostics.pathvqa_gate4 "$previous" --cgate "$SUITE"
 fi
 mark completed

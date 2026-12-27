@@ -14,7 +14,7 @@ def read(path):
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def runs(suite):
+def runs(suite, cgate=None):
     root = suite.parent
     for mode in METHODS:
         for seed in SEEDS:
@@ -26,6 +26,10 @@ def runs(suite):
             else:
                 p = suite / f"pathvqa_{mode}_seed{seed}"
             yield mode, seed, p
+    if cgate is not None:
+        yield "c_gate", 44, root / "after_20261223_111249_3868_seed44/c_gate"
+        for seed in SEEDS[1:]:
+            yield "c_gate", seed, cgate / f"pathvqa_c_gate_seed{seed}"
 
 
 def load(mode, seed, p):
@@ -33,7 +37,8 @@ def load(mode, seed, p):
     ev = p / "eval_validation_no_instruction/epoch_5"
     s = read(ev / "pathvqa_summary.json")
     rows = read(ev / "pathvqa_comparisons.json")
-    if not (t["method"] == f"visual_selection_prefix_{METHODS[mode]}_w3"
+    method = "c_gate" if mode == "c_gate" else METHODS[mode]
+    if not (t["method"] == f"visual_selection_prefix_{method}_w3"
             and (t["model_seed"], t["data_seed"], t["epochs"]) == (seed, 42, 5)
             and t["read_write_learning_rate"] == 3e-4
             and t["loss_policy"] == dict(answer_mean=.9, im_end=.1, template_newlines=0,
@@ -65,7 +70,14 @@ def describe(scores, images):
         acc = 100 * a.mean(1)
         out["models"][name] = dict(correct=a.sum(1).tolist(), accuracy=acc.tolist(),
                                    mean=float(acc.mean()), sample_sd=float(acc.std(ddof=1)))
-    for x, y in (("w3", "c_qmap"), ("c_qmap", "c_image_only"), ("w3", "c_image_only")):
+    pairs = [("w3", "c_qmap"), ("c_qmap", "c_image_only"), ("w3", "c_image_only")]
+    if "c_gate" in scores:
+        pairs.extend([("w3", "c_gate"), ("c_gate", "c_image_only")])
+        d = (scores["w3"] - scores["c_qmap"]) - (scores["c_gate"] - scores["c_image_only"])
+        out["query_gate_interaction"] = dict(
+            pp=(100 * d.mean(1)).tolist(), mean_pp=float(100 * d.mean()),
+            fixed_seed_mean_image_ci95=paired_ci(d.mean(0), images))
+    for x, y in pairs:
         d = scores[x] - scores[y]
         out["pairs"][x + "_minus_" + y] = dict(
             gains=(d > 0).sum(1).tolist(), losses=(d < 0).sum(1).tolist(),
@@ -77,13 +89,16 @@ def describe(scores, images):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("suite", type=Path)
+    ap.add_argument("--cgate", type=Path)
     ap.add_argument("--check-archives", action="store_true")
     args = ap.parse_args()
     scores = {mode: [] for mode in METHODS}
+    if args.cgate:
+        scores["c_gate"] = []
     keys = ("question_id", "image_id", "question", "reference", "answer_type", "question_type")
     reference = None
     paths = []
-    for mode, seed, p in runs(args.suite):
+    for mode, seed, p in runs(args.suite, args.cgate):
         if args.check_archives and mode != "w3" and seed != 44:
             continue
         rows = load(mode, seed, p)
@@ -104,7 +119,8 @@ def main():
     result = dict(seeds=SEEDS, paths=paths, bootstrap="5000 image draws, seed 42, fixed runs",
                   groups={k: describe({m: np.array(v)[:, mask] for m, v in scores.items()},
                                       images[mask]) for k, mask in groups.items()})
-    with (args.suite / "paired_gate4.json").open("x", encoding="utf-8") as f:
+    output = args.cgate / "paired_factorial.json" if args.cgate else args.suite / "paired_gate4.json"
+    with output.open("x", encoding="utf-8") as f:
         json.dump(result, f, indent=2)
     print(json.dumps(result["groups"]["overall"]))
 

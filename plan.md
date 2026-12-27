@@ -1054,3 +1054,6 @@ cross6 endovis_base 2026-12-25 22:46:01 exit 0，endovis_w3 23:08 训练进度43
 2026-12-26 R3-B已停。23:33:31 启动单次 PathVQA base_no_instruction_20261226_2333 验证，PID504387。复用实验七 LoRA r2/r8、CoCoOp 的seed44无指令预测对照。
 2026-12-27 00:39:14 PathVQA无指令Base验证完成，6259题，长答格式限制已记录，CPU统计完成。
 2026-12-27 单次授权 gate4，PathVQA W3 C-qmap 45/46 → Image-only 45/46，90/10，5轮，epoch5仅无指令Validation，保持开机。结束后CPU三种子同图配对。另CPU只读分析GQA-10K W3与C-qmap。
+2026-12-27 00:59:57 gate4 已启动，PID507870，commit 56540a9，shutdown=0。pathvqa/outputs/阶段一/WG/w3_controls_20261227_005957_507870/，总日志同级 gate4_56540a9.log；结束时自动写 paired_gate4.json。五份已有预测协议与配对检查通过。GQA CPU 分析已完成。
+2026-12-27 11:40 gate4 前三组验证成功，Image-only seed46训练1752/3075，等待验证及自动汇总。
+2026-12-27 单次授权：gate4完成后 PathVQA W3 C-gate seed45→46，空间Query动态、层权重共享，data42，5轮90/10读写3e-4，epoch5无指令Validation，保持开机。最后CPU按图配对汇总四种配置三种子及交互项。

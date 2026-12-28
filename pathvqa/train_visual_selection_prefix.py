@@ -24,6 +24,7 @@ from pathvqa.cross_domain import COUNTS, CrossStore
 from pathvqa.data_pipeline import PathVQADataCollator, PathVQADataset, PathVQAParquetStore
 from pathvqa.answer_supervision import ANSWER_WEIGHT, STOP_WEIGHT, answer_forward, answer_labels
 from pathvqa.pathvqa_official_eval import build_prompt
+from pathvqa.w3_short_schedule import group_lambdas, group_schedule
 from RSVQA.data_pipeline import RSVQADataCollator, RSVQALRDataset
 from slake.data_pipeline import SLAKEDataCollator, SLAKEDataset
 from slake.visual_selection_offset import VisualSelectionOffsetModel
@@ -178,8 +179,29 @@ class V1Trainer(Trainer):
             {"params": groups[name], "lr": lr, "weight_decay": 0.0, "group_name": name}
             for name, lr in rates.items()
         ], betas=(0.9, 0.999), eps=1e-8)
-        print(f"[V1_OPTIMIZER] rates={json.dumps(rates)} warmup_ratio=0.03 scheduler=linear")
+        policy = ("static_warmup_ratio=0.03 dynamic_warmup_steps=93 scheduler=w3_grouped"
+                  if self.short_schedule == "B" else "warmup_ratio=0.03 scheduler=linear")
+        print(f"[V1_OPTIMIZER] rates={json.dumps(rates)} {policy}")
         return self.optimizer
+
+    short_schedule = None
+
+    def create_scheduler(self, num_training_steps, optimizer=None):
+        if not self.short_schedule:
+            return super().create_scheduler(num_training_steps, optimizer=optimizer)
+        if self.lr_scheduler is None:
+            opt = self.optimizer if optimizer is None else optimizer
+            names = [g["group_name"] for g in opt.param_groups]
+            self.short_plan = group_schedule(names, num_training_steps, self.short_schedule)
+            if self.args.get_warmup_steps(num_training_steps) != self.short_plan["p20"]["warmup"]:
+                raise ValueError("Unexpected warmup for the W3 budget study")
+            print("[W3_SCHEDULE] " + json.dumps(self.short_plan), flush=True)
+            if self.short_schedule == "A":
+                return super().create_scheduler(num_training_steps, optimizer=opt)
+            self.lr_scheduler = torch.optim.lr_scheduler.LambdaLR(
+                opt, group_lambdas(self.short_plan))
+            self._created_lr_scheduler = True
+        return self.lr_scheduler
 
 
 class AnswerTrainer(V1Trainer):
@@ -684,6 +706,8 @@ def parse_training_args(argv=None):
     parser.add_argument("--single17", action="store_true")
     parser.add_argument("--triple17", action="store_true")
     parser.add_argument("--w3-read-layout", choices=tuple(W3_READ_LAYOUTS))
+    parser.add_argument("--w3-short-schedule", choices=("A", "B"),
+                        help="PathVQA W3 budget study: linear or delayed dynamic decay")
     parser.add_argument("--slake-english", action="store_true")
     parser.add_argument("--spatial-reading", choices=tuple(SPATIAL_EXTRA))
     parser.add_argument("--w3-native-supervision", action="store_true",
@@ -771,6 +795,16 @@ def parse_training_args(argv=None):
     if args.batch_size <= 0 or args.gradient_accumulation <= 0:
         raise ValueError("--batch-size and --gradient-accumulation must be positive")
     save_epochs = tuple(sorted(set(args.save_epochs or [args.epochs])))
+    if args.w3_short_schedule and (
+        args.wg_variant != "w3" or args.dataset != "pathvqa" or not args.answer_90_10
+        or args.visual_prompt_mode != "split18" or args.visual_av10_learning_rate != 1e-4
+        or args.epochs not in (2, 3) or save_epochs != tuple(range(1, args.epochs + 1))
+        or (args.batch_size, args.gradient_accumulation) != (2, 16)
+        or args.single17 or args.triple17 or args.w3_read_layout or args.s4
+        or args.spatial_reading or args.token_reading
+    ):
+        parser.error("--w3-short-schedule requires plain PathVQA W3 90/10, batch 2x16, "
+                     "2 or 3 epochs with all checkpoints saved")
     if any(epoch <= 0 or epoch > args.epochs for epoch in save_epochs):
         raise ValueError(f"save epochs must be within [1,{args.epochs}]: {save_epochs}")
     if args.visual_prompt_mode != "split18" and args.visual_av10_learning_rate != 1e-4:
@@ -799,6 +833,7 @@ def main() -> int:
         "token_reading": args.token_reading,
         "single17": args.single17, "triple17": args.triple17, "slake_english": args.slake_english,
         "w3_read_layout": args.w3_read_layout,
+        "w3_short_schedule": args.w3_short_schedule,
         "spatial_reading": args.spatial_reading,
         "loss_policy": loss_policy,
         "epochs": args.epochs,
@@ -952,6 +987,7 @@ def main() -> int:
         callbacks=[V1AuditCallback(args.output_dir, processor, save_epochs)],
     )
     trainer.s4 = args.s4
+    trainer.short_schedule = args.w3_short_schedule
     if args.correct_loss_accumulation:
         # Qwen's mean-token CE ignores num_items_in_batch. Let Trainer divide
         # each microbatch loss by the actual accumulation-window size.
@@ -1024,7 +1060,10 @@ def main() -> int:
         ),
         "optimizer": {
             "type": "AdamW", "weight_decay": 0.0, "betas": [0.9, 0.999],
-            "eps": 1e-8, "scheduler": "linear", "warmup_ratio": 0.03,
+            "eps": 1e-8, "scheduler": "w3_grouped" if args.w3_short_schedule == "B" else "linear",
+            "warmup_ratio": None if args.w3_short_schedule == "B" else 0.03,
+            **({"short_variant": args.w3_short_schedule, "group_schedule": trainer.short_plan}
+               if args.w3_short_schedule else {}),
             "max_grad_norm": 1.0, "per_device_batch_size": args.batch_size,
             "gradient_accumulation_steps": args.gradient_accumulation,
             "effective_batch_size": args.batch_size * args.gradient_accumulation,

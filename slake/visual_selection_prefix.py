@@ -24,6 +24,7 @@ CONFIG_NAME = "visual_selection_prefix_config.json"
 WEIGHTS_NAME = "visual_selection_prefix.pt"
 EXPECTED_TRAINABLE = 1_864_963
 SINGLE17_REMOVED = 2 * (128 * 129 + 1024 * 128 + 2 * 1024)
+W3_READ_LAYOUTS = {"7_15_23": (7, 15, 23), "11_11_11": (11, 11, 11), "5_5_5": (5, 5, 5)}
 SPATIAL_EXTRA = {"e": 3 * 128, "d": 3 * (2 * 128 * 32 + 32 + 32)}
 WG_TOTALS = {"w3": EXPECTED_TRAINABLE, "w3f": EXPECTED_TRAINABLE,
              "g1": EXPECTED_TRAINABLE, "g2": EXPECTED_TRAINABLE + 128}
@@ -58,7 +59,8 @@ class VisualSelectionPrefixModel(nn.Module):
     _question_summary = VisualSelectionOffsetModel._question_summary
     _condition = VisualSelectionOffsetModel._condition
 
-    def __init__(self, base_model: nn.Module, init_seed: int = 44, *, cosine_qk: bool = False) -> None:
+    def __init__(self, base_model: nn.Module, init_seed: int = 44, *, cosine_qk: bool = False,
+                 w3_read_layout: str | None = None) -> None:
         super().__init__()
         self.base_model = base_model
         self.init_seed = int(init_seed)
@@ -66,6 +68,12 @@ class VisualSelectionPrefixModel(nn.Module):
             parameter.requires_grad_(False)
         embedding = base_model.get_input_embeddings().weight
         visual = base_model.model.visual
+        if w3_read_layout is not None:
+            if len(visual.blocks) != 24 or cosine_qk or w3_read_layout not in W3_READ_LAYOUTS:
+                raise ValueError("Invalid W3 read layout or visual backbone")
+            # Choose capture sites before hooks are registered. ViT prompts stay at 17.
+            self.w3_read_layout = w3_read_layout
+            self.selection_layers = W3_READ_LAYOUTS[w3_read_layout]
         if embedding.shape[1] != 2560 or visual.config.hidden_size != 1024:
             raise ValueError("V1 requires text width 2560 and visual width 1024")
         if len(visual.blocks) <= 17 or int(visual.spatial_merge_size) != 2:
@@ -145,10 +153,14 @@ class VisualSelectionPrefixModel(nn.Module):
         self._audit_parameters()
 
     def install_wg(self, variant):
+        if hasattr(self, "w3_read_layout") and variant != "w3":
+            raise ValueError("Layer controls require W3")
         if self.method_name != "visual_selection_prefix_p20_v1" or variant not in WG_TOTALS:
             raise ValueError("WG variants require original split18 V1")
         self.wg_variant = variant
         self.method_name += "_" + variant
+        if hasattr(self, "w3_read_layout"):
+            self.method_name += "_read_" + self.w3_read_layout
         if variant == "g2":
             self.gate_pool = deepcopy(self.question_pool)
             for handle in self._first_grad_handles:
@@ -505,6 +517,8 @@ class VisualSelectionPrefixModel(nn.Module):
             config.update(single17=True, output_branches=3)
         if getattr(self, "triple17", False):
             config.update(triple17=True, output_branches=3, visual_prompt_layers=[17])
+        if hasattr(self, "w3_read_layout"):
+            config.update(w3_read_layout=self.w3_read_layout, output_branches=3, visual_prompt_layers=[17])
         if hasattr(self, "token_reading"):
             config.update(token_reading=self.token_reading)
             if self.token_reading == "a2":

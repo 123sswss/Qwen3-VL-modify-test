@@ -60,9 +60,13 @@ class VisualSelectionPrefixInterface:
         else:
             model_class = VisualSelectionPrefixModel
         options = {"cosine_qk": True} if method == COSINE_QK_METHOD else {}
+        if config.get("w3_read_layout"):
+            options["w3_read_layout"] = config["w3_read_layout"]
         self.model = model_class(base, init_seed=int(config["init_seed"]), **options)
         from slake.visual_selection_prefix import VALUE_METHODS, WG_METHODS
-        if config.get("spatial_reading"):
+        if config.get("w3_read_layout"):
+            self.model.install_wg(config["wg_variant"])
+        elif config.get("spatial_reading"):
             self.model.install_wg(config["wg_variant"])
             self.model.install_spatial_reading(config["spatial_reading"])
         elif config.get("triple17"):

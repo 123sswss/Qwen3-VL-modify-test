@@ -1068,3 +1068,8 @@ cross6 endovis_base 2026-12-25 22:46:01 exit 0，endovis_w3 23:08 训练进度43
 2026-12-27 23:23:27 按用户指令 SKIP_2 生效，独立三层45在460/3075步停止，46未启动。第6项 c_no_visual 44→45→46 接续，23:23:46 核实44已完成2步，首批确认视觉提示参数已删除、注入旁路，1,846,531参数，shutdown=0。
 
 2026-12-27 新增单次授权 W3 17/17/17 seed44。bash run_w3_triple17.sh w3_controls_20261227_194118_538745 等待同一WG锁及删除Visual18三组全部成功。PathVQA data42，基于原版W3只将三个独立读取头的来源由5/11/17改为17/17/17。Visual18仅17层，原始三路投影、动态门控、共享最终Value及W3分组写入均保留，1,864,963参数。90/10，读写3e-4，5轮存3/4/5，batch2修正累积16，epoch5仅无指令Validation greedy32 raw。保持开机。
+2026-12-27 23:31:14 +08 接续进程 PID545560 已挂起，提交 d8631cb，状态 waiting_for_visual6，核实与 PID538745 使用同一锁，shutdown=0。目录 pathvqa/outputs/阶段一/WG/triple17_after_w3_controls_20261227_194118_538745，总日志同级 triple17_d8631cb.log。此时 c_no_visual 44 已训练146/3075步。
+2026-12-28 08:02:49 删除Visual18三组及visual6队列成功结束。17/17/17 seed44自动接续，09:28:34 已训练1570/3075步，首批三套Q/K梯度均非零，可训练参数1,864,963，shutdown=0。
+2026-12-28 11:01:56 +08 W3 17/17/17 seed44 已完成，exit 0，Validation 61.0481%，CPU配对已完成，当前授权队列结束，保持开机。
+
+2026-12-28 新批次单次授权，bash run_w3_controls.sh layers3 串行 PathVQA W3 L3-A 7/15/23 → L2-B 11/11/11 → L2-C 5/5/5。固定seed44/data42，Visual18仅17层，三个独立Q/K头、共享最终Value、三路投影、动态Gate与W3写入保持一致，1,864,963参数。90/10，读写3e-4，batch2修正累积16，5轮存3/4/5，仅epoch5无指令Validation greedy32 raw，失败即停，保持开机。本批不排9/13/17、两层对照或seed45/46。

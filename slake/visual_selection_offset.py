@@ -301,7 +301,7 @@ class VisualSelectionOffsetModel(nn.Module):
 
     def _install_capture_hooks(self) -> None:
         visual = self.base_model.model.visual
-        for index in getattr(self,"selection_layers",LAYERS):
+        for index in dict.fromkeys(getattr(self, "selection_layers", LAYERS)):
             def capture(_module, _args, output, layer=index):
                 if self._active and layer in getattr(self, "selection_layers", LAYERS):
                     if not torch.is_tensor(output):
@@ -490,8 +490,8 @@ class VisualSelectionOffsetModel(nn.Module):
         raw_summaries = {}
         for li, source in enumerate(layers):
             h_all = features[source]
-            # Distinct probe and diagnostic names for the three L17 readers.
-            layer = f"{source}_head{li}" if getattr(self, "triple17", False) else source
+            # A repeated source has one capture and separate per-reader diagnostics.
+            layer = f"{source}_head{li}" if layers.count(source) > 1 else source
             if h_all.shape[0] != sum(patches):
                 raise RuntimeError(f"ViT layer {layer} contains unexpected prompt/padding tokens")
             segments = torch.split(h_all.to(device=question.device, dtype=torch.float32), patches, dim=0)

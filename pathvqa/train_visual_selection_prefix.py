@@ -28,7 +28,8 @@ from RSVQA.data_pipeline import RSVQADataCollator, RSVQALRDataset
 from slake.data_pipeline import SLAKEDataCollator, SLAKEDataset
 from slake.visual_selection_offset import VisualSelectionOffsetModel
 from slake.visual_selection_prefix import (EXPECTED_TRAINABLE, VisualSelectionPrefixModel,
-                                           VALUE_TOTALS, WG_TOTALS, SPATIAL_EXTRA, SINGLE17_REMOVED)
+                                           VALUE_TOTALS, WG_TOTALS, SPATIAL_EXTRA, SINGLE17_REMOVED,
+                                           W3_READ_LAYOUTS)
 from slake.visual_selection_write_heads import TOTALS, install_head
 from slake.visual_selection_prefix_v20 import VisualSelectionPrefixV20Model
 from slake.visual_selection_prefix_ablation import ABLATION_CLASSES, EXPECTED_TOTALS, W3_ABLATIONS, READ_EXTRA
@@ -503,7 +504,7 @@ def v1b_generation_roundtrip_preflight(
 
 def construct_with_v0_initialization_audit(
     base, seed: int, output_dir: Path, *, visual_prompt_mode: str = "split18",
-    cosine_qk: bool = False,
+    cosine_qk: bool = False, w3_read_layout: str | None = None,
 ):
     """Compare every shared trainable tensor against fresh same-seed V0."""
     if visual_prompt_mode in ABLATION_CLASSES:
@@ -548,6 +549,8 @@ def construct_with_v0_initialization_audit(
     }
     model_class = model_classes[visual_prompt_mode]
     options = {"cosine_qk": True} if cosine_qk else {}
+    if w3_read_layout is not None:
+        options["w3_read_layout"] = w3_read_layout
     model = model_class(base, init_seed=seed, **options)
     actual = {
         name: parameter for name, parameter in model.named_parameters()
@@ -680,6 +683,7 @@ def parse_training_args(argv=None):
     parser.add_argument("--s4", choices=("a", "b"))
     parser.add_argument("--single17", action="store_true")
     parser.add_argument("--triple17", action="store_true")
+    parser.add_argument("--w3-read-layout", choices=tuple(W3_READ_LAYOUTS))
     parser.add_argument("--slake-english", action="store_true")
     parser.add_argument("--spatial-reading", choices=tuple(SPATIAL_EXTRA))
     parser.add_argument("--w3-native-supervision", action="store_true",
@@ -699,12 +703,14 @@ def parse_training_args(argv=None):
         and not args.token_reading and args.visual_prompt_mode in ("split18", "c_qmap")
     ):
         parser.error("Cross-domain runs require plain W3 or W3 C-qmap with 90/10")
-    if args.triple17 and not (
+    if args.w3_read_layout and args.triple17:
+        parser.error("--w3-read-layout and --triple17 are mutually exclusive")
+    if (args.triple17 or args.w3_read_layout) and not (
         args.dataset == "pathvqa" and args.wg_variant == "w3" and args.answer_90_10
         and args.visual_prompt_mode == "split18" and not args.single17 and not args.s4
         and not args.spatial_reading and not args.token_reading
     ):
-        parser.error("--triple17 requires plain PathVQA W3 with 90/10")
+        parser.error("Three-head layer controls require plain PathVQA W3 with 90/10")
     if args.single17 and not (
         args.dataset == "pathvqa" and args.wg_variant == "w3" and args.answer_90_10
         and args.visual_prompt_mode == "split18" and not args.spatial_reading
@@ -792,6 +798,7 @@ def main() -> int:
         "wg_variant": args.wg_variant,
         "token_reading": args.token_reading,
         "single17": args.single17, "triple17": args.triple17, "slake_english": args.slake_english,
+        "w3_read_layout": args.w3_read_layout,
         "spatial_reading": args.spatial_reading,
         "loss_policy": loss_policy,
         "epochs": args.epochs,
@@ -817,7 +824,7 @@ def main() -> int:
     base.config.use_cache = False
     model = construct_with_v0_initialization_audit(
         base, seed, args.output_dir, visual_prompt_mode=args.visual_prompt_mode,
-        cosine_qk=args.cosine_qk,
+        cosine_qk=args.cosine_qk, w3_read_layout=args.w3_read_layout,
     )
     if args.write_head:
         install_head(model, args.write_head)
@@ -976,6 +983,7 @@ def main() -> int:
         "train_split": "train", "languages": languages, "training_examples": len(dataset),
         "single17": args.single17,
         "triple17": args.triple17,
+        "w3_read_layout": args.w3_read_layout,
         "train_manifest": str(split_manifest) if split_manifest is not None else None,
         "loss_policy": loss_policy,
         "answer_supervision": (

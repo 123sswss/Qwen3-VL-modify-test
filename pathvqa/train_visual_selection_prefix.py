@@ -30,7 +30,7 @@ from slake.data_pipeline import SLAKEDataCollator, SLAKEDataset
 from slake.visual_selection_offset import VisualSelectionOffsetModel
 from slake.visual_selection_prefix import (EXPECTED_TRAINABLE, VisualSelectionPrefixModel,
                                            VALUE_TOTALS, WG_TOTALS, SPATIAL_EXTRA, SINGLE17_REMOVED,
-                                           W3_READ_LAYOUTS)
+                                           W3_READ_LAYOUTS, W3_WIDTH_TOTALS)
 from slake.visual_selection_write_heads import TOTALS, install_head
 from slake.visual_selection_prefix_v20 import VisualSelectionPrefixV20Model
 from slake.visual_selection_prefix_ablation import ABLATION_CLASSES, EXPECTED_TOTALS, W3_ABLATIONS, READ_EXTRA
@@ -706,6 +706,8 @@ def parse_training_args(argv=None):
     parser.add_argument("--single17", action="store_true")
     parser.add_argument("--triple17", action="store_true")
     parser.add_argument("--w3-read-layout", choices=tuple(W3_READ_LAYOUTS))
+    parser.add_argument("--w3-block-width", type=int, choices=tuple(W3_WIDTH_TOTALS),
+                        help="H5: change W3 read and write width per branch")
     parser.add_argument("--w3-short-schedule", choices=("A", "B"),
                         help="PathVQA W3 budget study: linear or delayed dynamic decay")
     parser.add_argument("--slake-english", action="store_true")
@@ -795,6 +797,13 @@ def parse_training_args(argv=None):
     if args.batch_size <= 0 or args.gradient_accumulation <= 0:
         raise ValueError("--batch-size and --gradient-accumulation must be positive")
     save_epochs = tuple(sorted(set(args.save_epochs or [args.epochs])))
+    if args.w3_block_width is not None and (
+        args.dataset != "pathvqa" or args.wg_variant != "w3" or not args.answer_90_10
+        or args.visual_prompt_mode != "split18" or args.visual_av10_learning_rate != 1e-4
+        or args.single17 or args.triple17 or args.w3_read_layout or args.s4
+        or args.spatial_reading or args.token_reading or args.w3_short_schedule
+    ):
+        parser.error("--w3-block-width requires plain PathVQA W3 with 90/10 supervision")
     if args.w3_short_schedule and (
         args.wg_variant != "w3" or args.dataset != "pathvqa" or not args.answer_90_10
         or args.visual_prompt_mode != "split18" or args.visual_av10_learning_rate != 1e-4
@@ -834,6 +843,7 @@ def main() -> int:
         "single17": args.single17, "triple17": args.triple17, "slake_english": args.slake_english,
         "w3_read_layout": args.w3_read_layout,
         "w3_short_schedule": args.w3_short_schedule,
+        "w3_block_width": args.w3_block_width,
         "spatial_reading": args.spatial_reading,
         "loss_policy": loss_policy,
         "epochs": args.epochs,
@@ -867,6 +877,8 @@ def main() -> int:
         model.install_value_variant(args.value_variant)
     if args.wg_variant:
         model.install_wg(args.wg_variant)
+    if args.w3_block_width is not None:
+        model.install_w3_width(args.w3_block_width)
     if args.token_reading:
         model.install_token_reading(args.token_reading)
     if args.single17:
@@ -890,6 +902,8 @@ def main() -> int:
         expected_trainable = VALUE_TOTALS[args.value_variant]
     if args.wg_variant and args.visual_prompt_mode == "split18":
         expected_trainable = WG_TOTALS[args.wg_variant]
+        if args.w3_block_width is not None:
+            expected_trainable = W3_WIDTH_TOTALS[args.w3_block_width]
         if args.single17:
             expected_trainable -= SINGLE17_REMOVED
         expected_trainable += SPATIAL_EXTRA.get(args.spatial_reading, 0)
@@ -1020,6 +1034,7 @@ def main() -> int:
         "single17": args.single17,
         "triple17": args.triple17,
         "w3_read_layout": args.w3_read_layout,
+        "w3_block_width": args.w3_block_width,
         "train_manifest": str(split_manifest) if split_manifest is not None else None,
         "loss_policy": loss_policy,
         "answer_supervision": (

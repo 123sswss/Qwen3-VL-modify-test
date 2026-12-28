@@ -23,6 +23,7 @@ from slake.visual_selection_offset import (
 CONFIG_NAME = "visual_selection_prefix_config.json"
 WEIGHTS_NAME = "visual_selection_prefix.pt"
 EXPECTED_TRAINABLE = 1_864_963
+W3_WIDTH_TOTALS = {32: 1_373_443, 128: 2_848_003}
 SINGLE17_REMOVED = 2 * (128 * 129 + 1024 * 128 + 2 * 1024)
 W3_READ_LAYOUTS = {"7_15_23": (7, 15, 23), "11_11_11": (11, 11, 11), "5_5_5": (5, 5, 5)}
 SPATIAL_EXTRA = {"e": 3 * 128, "d": 3 * (2 * 128 * 32 + 32 + 32)}
@@ -48,6 +49,7 @@ class VisualSelectionPrefixModel(nn.Module):
     """Frozen Qwen3-VL, native Visual18, and one shared conditional P20 shift."""
     method_name = "visual_selection_prefix_p20_v1"
     selection_layers = LAYERS
+    w3_block_width = BLOCK_WIDTH
 
     # Reuse the audited V0 selection algorithm verbatim; neither V0's offset
     # modules nor its write-to-question path are instantiated by this class.
@@ -167,6 +169,36 @@ class VisualSelectionPrefixModel(nn.Module):
                 handle.remove()
             self._first_grad_handles.clear()
             self._install_first_backward_hooks()
+        self._audit_parameters()
+
+    @torch.no_grad()
+    def install_w3_width(self, width: int):
+        """Resize each read/write pair after the shared V1 initialization audit."""
+        if self.method_name != "visual_selection_prefix_p20_v1_w3" or width not in W3_WIDTH_TOTALS:
+            raise ValueError("H5 requires plain W3 and width 32 or 128")
+        # Match channels within each block. Draw extra channels separately
+        # without advancing the training RNG.
+        with torch.random.fork_rng(devices=[]):
+            torch.default_generator.manual_seed(self.init_seed + 5000)
+            blocks = nn.ModuleList(nn.Linear(2560, width, bias=False) for _ in LAYERS)
+            output = nn.Linear(len(LAYERS) * width, 2560)
+            nn.init.normal_(output.weight, mean=0.0, std=OUTPUT_INIT_STD)
+        blocks.to(self.prefix_output.weight)
+        output.to(self.prefix_output.weight)
+        shared = min(width, BLOCK_WIDTH)
+        for i, (old, new) in enumerate(zip(self.value_blocks, blocks)):
+            new.weight[:shared].copy_(old.weight[:shared])
+            start, previous = i * width, i * BLOCK_WIDTH
+            output.weight[:, start:start+shared].copy_(
+                self.prefix_output.weight[:, previous:previous+shared])
+        output.bias.copy_(self.prefix_output.bias)
+        for handle in self._first_grad_handles:
+            handle.remove()
+        self._first_grad_handles.clear()
+        self.value_blocks, self.prefix_output = blocks, output
+        self.w3_block_width = width
+        self.method_name += f"_width_{width}"
+        self._install_first_backward_hooks()
         self._audit_parameters()
 
     def install_token_reading(self, mode):
@@ -301,6 +333,11 @@ class VisualSelectionPrefixModel(nn.Module):
         elif head == "d3":
             expected.update(layer_condition=555_907, prefix_output=412_160)
         total = TOTALS.get(head, EXPECTED_TRAINABLE + expected.get("map_logit_scales", 0))
+        if self.w3_block_width != BLOCK_WIDTH:
+            delta = len(LAYERS) * (self.w3_block_width - BLOCK_WIDTH) * 2560
+            expected["layer_condition"] += delta
+            expected["prefix_output"] += delta
+            total = W3_WIDTH_TOTALS[self.w3_block_width]
         if getattr(self, "single17", False):
             expected["maps"] -= SINGLE17_REMOVED
             total -= SINGLE17_REMOVED
@@ -338,7 +375,7 @@ class VisualSelectionPrefixModel(nn.Module):
         config = WG_CONFIG[self.wg_variant]
         sizes = config["groups"]
         parts = [torch.nn.functional.linear(a,w) for a,w in
-                 zip(x.split(BLOCK_WIDTH,1),self.prefix_output.weight.split(BLOCK_WIDTH,1))]
+                 zip(x.split(self.w3_block_width,1),self.prefix_output.weight.split(self.w3_block_width,1))]
         center = sum(n*b for n,b in zip(sizes,parts))/sum(sizes)
         scale = config["scale"]
         if not self.training and self.wg_variant == "w3":
@@ -507,6 +544,10 @@ class VisualSelectionPrefixModel(nn.Module):
                           value_width=1024 if self.value_variant == "e4b" else 2560)
         if hasattr(self, "wg_variant"):
             config.update(wg_variant=self.wg_variant, wg_config=WG_CONFIG[self.wg_variant])
+        if self.w3_block_width != BLOCK_WIDTH:
+            config.update(w3_block_width=self.w3_block_width, block_width=self.w3_block_width,
+                          condition_width=self.prefix_output.in_features, visual_prompt_layers=[17],
+                          output_branches=3)
         if hasattr(self, "spatial_reading"):
             config.update(spatial_reading=self.spatial_reading)
             if self.spatial_reading == "e":

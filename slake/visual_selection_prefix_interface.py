@@ -64,7 +64,13 @@ class VisualSelectionPrefixInterface:
             options["w3_read_layout"] = config["w3_read_layout"]
         self.model = model_class(base, init_seed=int(config["init_seed"]), **options)
         from slake.visual_selection_prefix import VALUE_METHODS, WG_METHODS
-        if config.get("w3_read_layout"):
+        if "w3_block_width" in config:
+            width = config["w3_block_width"]
+            if config["block_width"] != width or config["condition_width"] != 3 * width:
+                raise ValueError("Inconsistent W3 projection width in checkpoint")
+            self.model.install_wg(config["wg_variant"])
+            self.model.install_w3_width(width)
+        elif config.get("w3_read_layout"):
             self.model.install_wg(config["wg_variant"])
         elif config.get("spatial_reading"):
             self.model.install_wg(config["wg_variant"])

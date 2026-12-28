@@ -7,6 +7,8 @@ elif [[ $# == 1 && $1 == gate4 ]]; then
   modes=(pathvqa_c_qmap_seed45 pathvqa_c_qmap_seed46 pathvqa_c_image_only_seed45 pathvqa_c_image_only_seed46)
 elif [[ $# == 1 && $1 == visual6 ]]; then
   modes=(pathvqa_v18_private_seed{44,45,46} pathvqa_c_no_visual_seed{44,45,46})
+elif [[ $# == 1 && $1 == h5 ]]; then
+  modes=(pathvqa_h5_128_seed44 pathvqa_h5_32_seed44)
 elif [[ $# == 1 && $1 == layers3 ]]; then
   modes=(pathvqa_read_7_15_23_seed44 pathvqa_read_11_11_11_seed44 pathvqa_read_5_5_5_seed44)
 elif [[ $# == 2 && $1 == cgate && $2 =~ ^w3_controls_[0-9]{8}_[0-9]{6}_[0-9]+$ ]]; then
@@ -86,6 +88,9 @@ for mode in "${modes[@]}"; do
   optional=0
   interrupted=0
   case "$mode" in
+    pathvqa_h5_128_seed44|pathvqa_h5_32_seed44)
+      width=${mode#pathvqa_h5_}
+      opts+=(--w3-block-width "${width%_seed44}") ;;
     pathvqa_read_*_seed44)
       layout=${mode#pathvqa_read_}
       opts+=(--w3-read-layout "${layout%_seed44}") ;;

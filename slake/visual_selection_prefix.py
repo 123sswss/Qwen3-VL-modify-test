@@ -23,7 +23,7 @@ from slake.visual_selection_offset import (
 CONFIG_NAME = "visual_selection_prefix_config.json"
 WEIGHTS_NAME = "visual_selection_prefix.pt"
 EXPECTED_TRAINABLE = 1_864_963
-W3_WIDTH_TOTALS = {32: 1_373_443, 128: 2_848_003}
+W3_WIDTH_TOTALS = {32: 1_373_443, 128: 2_848_003, 512: 8_746_243}
 SINGLE17_REMOVED = 2 * (128 * 129 + 1024 * 128 + 2 * 1024)
 W3_READ_LAYOUTS = {"7_15_23": (7, 15, 23), "11_11_11": (11, 11, 11), "5_5_5": (5, 5, 5)}
 SPATIAL_EXTRA = {"e": 3 * 128, "d": 3 * (2 * 128 * 32 + 32 + 32)}
@@ -175,7 +175,7 @@ class VisualSelectionPrefixModel(nn.Module):
     def install_w3_width(self, width: int):
         """Resize each read/write pair after the shared V1 initialization audit."""
         if self.method_name != "visual_selection_prefix_p20_v1_w3" or width not in W3_WIDTH_TOTALS:
-            raise ValueError("H5 requires plain W3 and width 32 or 128")
+            raise ValueError("H5 requires plain W3 and width 32, 128 or 512")
         # Match channels within each block. Draw extra channels separately
         # without advancing the training RNG.
         with torch.random.fork_rng(devices=[]):

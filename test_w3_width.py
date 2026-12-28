@@ -18,7 +18,7 @@ from test_w3_read_layouts import backbone
 
 class WidthTest(unittest.TestCase):
     def test_width_training_and_reload(self):
-        for width, total in ((128, 2848003), (32, 1373443)):
+        for width, total in ((128, 2848003), (32, 1373443), (512, 8746243)):
             with self.subTest(width=width), tempfile.TemporaryDirectory() as folder:
                 torch.manual_seed(44)
                 model = construct_with_v0_initialization_audit(backbone(), 44, Path(folder))
@@ -77,3 +77,40 @@ class WidthTest(unittest.TestCase):
                              "--temperature 0", "--answer-mode raw",
                              f"pathvqa_h5_{width}_seed44/checkpoints/epoch_5 "):
                     self.assertIn(part, calls[2*i+1])
+
+    def test_append_512(self):
+        bash = "C:/Program Files/Git/bin/bash.exe" if os.name == "nt" else "bash"
+        with tempfile.TemporaryDirectory() as folder:
+            tmp = Path(folder)
+            shutil.copyfile(Path(__file__).with_name("run_w3_controls.sh"), tmp/"queue.sh")
+            prev = tmp/"pathvqa/outputs/阶段一/WG/w3_controls_20261228_222007_585348"
+            prev.mkdir(parents=True)
+            cmd = ('flock() { return 0; }; git() { echo test; }; '
+                   'stub() { if [[ $1 == -m ]]; then echo "$*" >> calls; fi; }; '
+                   'source queue.sh h5_512 ' + prev.name)
+
+            def run():
+                return subprocess.run([bash, "-c", cmd], cwd=folder, capture_output=True,
+                                      env=dict(os.environ, V1_PYTHON="stub"))
+
+            ok = "stage=completed\nexit_code=0\n"
+            (prev/"exit_status.txt").write_text(ok, encoding="utf-8")
+            for width in (128, 32):
+                child = prev/f"pathvqa_h5_{width}_seed44"
+                ev = child/"eval_validation_no_instruction/epoch_5"
+                ev.mkdir(parents=True)
+                (ev/"pathvqa_summary.json").write_text("{}", encoding="utf-8")
+                (child/"exit_status.txt").write_text(ok if width == 128 else "exit_code=1\n", encoding="utf-8")
+            self.assertNotEqual(run().returncode, 0)
+            self.assertFalse((tmp/"calls").exists())
+            (child/"exit_status.txt").write_text(ok, encoding="utf-8")
+            proc = run()
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            train, evaluate = (tmp/"calls").read_text(encoding="utf-8").splitlines()
+            args, _, _, save = parse_training_args(train.split()[2:])
+            self.assertEqual((args.w3_block_width, args.model_seed, args.epochs), (512, 44, 5))
+            self.assertEqual((args.wg_variant, args.read_write_learning_rate, save), ("w3", 3e-4, (3,4,5)))
+            self.assertFalse(args.triple17 or args.w3_read_layout or args.single17)
+            self.assertIn("pathvqa_h5_512_seed44/checkpoints/epoch_5 ", evaluate)
+            self.assertIn("--no-instruction", evaluate)
+            self.assertIn("--split validation", evaluate)

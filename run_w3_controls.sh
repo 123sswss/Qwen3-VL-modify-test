@@ -9,6 +9,8 @@ elif [[ $# == 1 && $1 == visual6 ]]; then
   modes=(pathvqa_v18_private_seed{44,45,46} pathvqa_c_no_visual_seed{44,45,46})
 elif [[ $# == 1 && $1 == h5 ]]; then
   modes=(pathvqa_h5_128_seed44 pathvqa_h5_32_seed44)
+elif [[ $# == 2 && $1 == h5_512 && $2 =~ ^w3_controls_[0-9]{8}_[0-9]{6}_[0-9]+$ ]]; then
+  modes=(pathvqa_h5_512_seed44)
 elif [[ $# == 1 && $1 == layers3 ]]; then
   modes=(pathvqa_read_7_15_23_seed44 pathvqa_read_11_11_11_seed44 pathvqa_read_5_5_5_seed44)
 elif [[ $# == 2 && $1 == cgate && $2 =~ ^w3_controls_[0-9]{8}_[0-9]{6}_[0-9]+$ ]]; then
@@ -23,7 +25,7 @@ MODEL="${MMRL_MODEL_PATH:-/root/autodl-tmp/model}"
 ROOT=pathvqa/outputs/阶段一/WG
 mkdir -p "$ROOT"
 exec 9>>"$ROOT/.run.lock"
-if [[ ${1:-} != cgate ]]; then
+if [[ ${1:-} != cgate && ${1:-} != h5_512 ]]; then
   flock -n 9 || { echo "WG suite already active"; exit 1; }
 fi
 SUITE="$ROOT/w3_controls_$(date +%Y%m%d_%H%M%S)_$$"
@@ -57,6 +59,20 @@ if [[ ${1:-} == cgate ]]; then
   grep -Fxq 'exit_code=0' "$previous/exit_status.txt"
   grep -Fxq 'exit_code=0' "$previous/pathvqa_c_image_only_seed46/exit_status.txt"
   [[ -s "$previous/paired_gate4.json" && ! -e "$previous/STOP" ]]
+elif [[ ${1:-} == h5_512 ]]; then
+  previous="$ROOT/$2"
+  printf 'after=%s\n' "$previous" >> "$SUITE/config.txt"
+  mark waiting_for_h5
+  flock 9
+  mark checking_h5
+  [[ ! -e "$previous/STOP" ]]
+  for dir in "$previous" "$previous"/pathvqa_h5_{128,32}_seed44; do
+    grep -Fxq 'stage=completed' "$dir/exit_status.txt"
+    grep -Fxq 'exit_code=0' "$dir/exit_status.txt"
+    if [[ "$dir" != "$previous" ]]; then
+      [[ -s "$dir/eval_validation_no_instruction/epoch_5/pathvqa_summary.json" ]]
+    fi
+  done
 fi
 
 step() {
@@ -88,7 +104,7 @@ for mode in "${modes[@]}"; do
   optional=0
   interrupted=0
   case "$mode" in
-    pathvqa_h5_128_seed44|pathvqa_h5_32_seed44)
+    pathvqa_h5_128_seed44|pathvqa_h5_32_seed44|pathvqa_h5_512_seed44)
       width=${mode#pathvqa_h5_}
       opts+=(--w3-block-width "${width%_seed44}") ;;
     pathvqa_read_*_seed44)

@@ -24,6 +24,13 @@ CONFIG_NAME = "visual_selection_prefix_config.json"
 WEIGHTS_NAME = "visual_selection_prefix.pt"
 EXPECTED_TRAINABLE = 1_864_963
 W3_WIDTH_TOTALS = {32: 1_373_443, 128: 2_848_003, 512: 8_746_243}
+# Question summary width, text groups, trainable budget. Spatial Q/K stay 128-wide.
+W3_SCREENS = {
+    "h4_64": (64, (6, 8, 6), 1_663_555),
+    "h4_256": (256, (6, 8, 6), 2_292_355),
+    "h2_p10": (128, (3, 4, 3), 1_839_363),
+    "h2_p30": (128, (9, 12, 9), 1_890_563),
+}
 SINGLE17_REMOVED = 2 * (128 * 129 + 1024 * 128 + 2 * 1024)
 W3_READ_LAYOUTS = {"7_15_23": (7, 15, 23), "11_11_11": (11, 11, 11), "5_5_5": (5, 5, 5)}
 SPATIAL_EXTRA = {"e": 3 * 128, "d": 3 * (2 * 128 * 32 + 32 + 32)}
@@ -50,6 +57,9 @@ class VisualSelectionPrefixModel(nn.Module):
     method_name = "visual_selection_prefix_p20_v1"
     selection_layers = LAYERS
     w3_block_width = BLOCK_WIDTH
+    question_width = QUESTION_WIDTH
+    prefix_tokens = 20
+    w3_screen = None
 
     # Reuse the audited V0 selection algorithm verbatim; neither V0's offset
     # modules nor its write-to-question path are instantiated by this class.
@@ -201,6 +211,63 @@ class VisualSelectionPrefixModel(nn.Module):
         self._install_first_backward_hooks()
         self._audit_parameters()
 
+    @torch.no_grad()
+    def install_w3_screen(self, screen):
+        """Apply one H4 or H2 change after the common W3 initialization."""
+        if self.method_name != "visual_selection_prefix_p20_v1_w3" or screen not in W3_SCREENS:
+            raise ValueError("Expected one H4/H2 control on plain W3")
+        d, sizes, _ = W3_SCREENS[screen]
+        if d != QUESTION_WIDTH:
+            # Keep shared random draws, correcting the default fan-in scale
+            # wherever the input width changes. K, Value and writer stay intact.
+            with torch.random.fork_rng(devices=[]):
+                torch.default_generator.manual_seed(self.init_seed + 4000)
+                modules = {
+                    "text_projection": nn.Linear(2560, d, bias=False),
+                    "question_depthwise": nn.Conv1d(d, d, 3, padding=1, groups=d),
+                    "question_pointwise": nn.Conv1d(d, d, 1),
+                    "question_norm": nn.LayerNorm(d),
+                    "question_pool": nn.Linear(d, 1, bias=False),
+                    "query_heads": nn.ModuleList(nn.Linear(d, QUESTION_WIDTH) for _ in LAYERS),
+                    "layer_gate": nn.Linear(d, 3),
+                }
+            for name, module in modules.items():
+                module.to(self.p20)
+                scale = 1.0 if name in ("text_projection", "question_depthwise", "question_norm") else math.sqrt(QUESTION_WIDTH / d)
+                old = dict(getattr(self, name).named_parameters())
+                for key, param in module.named_parameters():
+                    shared = tuple(slice(0, min(a, b)) for a, b in zip(param.shape, old[key].shape))
+                    param[shared].copy_(old[key][shared] * scale)
+                setattr(self, name, module)
+        else:
+            # Keep matching rows within each writer group. P30 draws ten
+            # additional vocabulary rows after the original twenty.
+            embed = self.get_input_embeddings().weight.detach()
+            gen = torch.Generator(device="cpu").manual_seed(self.init_seed)
+            rows = torch.randint(embed.shape[0], (30,), generator=gen)
+            extra = embed[rows[20:].to(embed.device)].to(self.p20)
+            parts = []
+            for old, n in zip(self.p20.split(WG_CONFIG["w3"]["groups"]), sizes):
+                take = max(0, n - len(old))
+                parts.append(torch.cat((old[:n], extra[:take])))
+                extra = extra[take:]
+            self.p20 = nn.Parameter(torch.cat(parts))
+        self.w3_screen = screen
+        self.question_width = d
+        self.prefix_tokens = sum(sizes)
+        self.method_name = f"visual_selection_prefix_p{self.prefix_tokens}_v1_w3_{screen}"
+        for handle in self._first_grad_handles:
+            handle.remove()
+        self._first_grad_handles.clear()
+        self._install_first_backward_hooks()
+        self._audit_parameters()
+
+    def _wg_config(self):
+        config = WG_CONFIG[self.wg_variant]
+        if self.w3_screen:
+            return dict(config, groups=list(W3_SCREENS[self.w3_screen][1]))
+        return config
+
     def install_token_reading(self, mode):
         if self.method_name != "visual_selection_prefix_p20_v1_w3" or mode not in ("a1", "a2"):
             raise ValueError("Token reading requires unmodified W3")
@@ -333,6 +400,12 @@ class VisualSelectionPrefixModel(nn.Module):
         elif head == "d3":
             expected.update(layer_condition=555_907, prefix_output=412_160)
         total = TOTALS.get(head, EXPECTED_TRAINABLE + expected.get("map_logit_scales", 0))
+        if self.w3_screen:
+            d, sizes, total = W3_SCREENS[self.w3_screen]
+            expected["p20"] = sum(sizes) * 2560
+            expected["question_context"] = d * (2568 + d)
+            expected["maps"] += 3 * QUESTION_WIDTH * (d - QUESTION_WIDTH)
+            expected["layer_condition"] += 3 * (d - QUESTION_WIDTH)
         if self.w3_block_width != BLOCK_WIDTH:
             delta = len(LAYERS) * (self.w3_block_width - BLOCK_WIDTH) * 2560
             expected["layer_condition"] += delta
@@ -372,7 +445,7 @@ class VisualSelectionPrefixModel(nn.Module):
         base = self.prefix_output(x)
         if getattr(self, "wg_variant", None) not in ("w3", "w3f"):
             return base
-        config = WG_CONFIG[self.wg_variant]
+        config = self._wg_config()
         sizes = config["groups"]
         parts = [torch.nn.functional.linear(a,w) for a,w in
                  zip(x.split(self.w3_block_width,1),self.prefix_output.weight.split(self.w3_block_width,1))]
@@ -411,10 +484,11 @@ class VisualSelectionPrefixModel(nn.Module):
         labels = batch.pop("labels", None)
         bsz = ids.shape[0]
         pad_id = int(getattr(self.config, "pad_token_id", 0) or 0)
-        batch["input_ids"] = torch.cat((ids.new_full((bsz, 20), pad_id), ids), dim=1)
-        batch["attention_mask"] = torch.cat((attention.new_ones((bsz, 20)), attention), dim=1)
+        prefix_shape = (bsz, self.prefix_tokens)
+        batch["input_ids"] = torch.cat((ids.new_full(prefix_shape, pad_id), ids), dim=1)
+        batch["attention_mask"] = torch.cat((attention.new_ones(prefix_shape), attention), dim=1)
         if labels is not None:
-            batch["labels"] = torch.cat((labels.new_full((bsz, 20), -100), labels), dim=1)
+            batch["labels"] = torch.cat((labels.new_full(prefix_shape, -100), labels), dim=1)
         return batch, source_ids, source_mask
 
     @contextmanager
@@ -434,19 +508,20 @@ class VisualSelectionPrefixModel(nn.Module):
         embeddings = self.get_input_embeddings()
         language = self.base_model.model.language_model
         prefill_done = False
+        n = self.prefix_tokens
 
         def replace_p20(_module, _inputs, output):
             if output.ndim != 3 or output.shape[1] != ids.shape[1] or prefill_done:
                 return output
             prompt = self.p20.to(output.dtype).unsqueeze(0).expand(output.shape[0], -1, -1)
-            return torch.cat((prompt, output[:, 20:]), dim=1)
+            return torch.cat((prompt, output[:, n:]), dim=1)
 
         def condition_p20(_module, args, kwargs):
             nonlocal prefill_done
             if prefill_done:
                 return args, kwargs
             inputs = kwargs.get("inputs_embeds")
-            if inputs is None or inputs.shape[:2] != ids.shape or inputs.shape[1] < 20:
+            if inputs is None or inputs.shape[:2] != ids.shape or inputs.shape[1] < n:
                 raise RuntimeError("V1 prefill inputs_embeds shape mismatch")
             if self.diagnostic_probe is not None:
                 self.diagnostic_probe["grid"] = grid.detach().cpu().clone()
@@ -461,7 +536,7 @@ class VisualSelectionPrefixModel(nn.Module):
             shift = self._prefix_shift(condition)
             if shift.ndim == 2 and shift.shape == (inputs.shape[0], inputs.shape[-1]):
                 applied_shift = shift[:, None, :]
-            elif shift.ndim == 3 and shift.shape == inputs[:, :20].shape:
+            elif shift.ndim == 3 and shift.shape == inputs[:, :n].shape:
                 applied_shift = shift
             else:
                 raise RuntimeError("conditional P20 shift has invalid shape")
@@ -469,18 +544,16 @@ class VisualSelectionPrefixModel(nn.Module):
                 self.diagnostic_probe["shift"] = shift.detach().float().cpu().clone()
                 self.diagnostic_probe["condition"] = condition.detach().float().cpu().clone()
                 self.diagnostic_probe["p20_rms"] = float(self.p20.detach().float().square().mean().sqrt())
-            prompt = inputs[:, :20] + applied_shift.to(inputs.dtype)
+            prompt = inputs[:, :n] + applied_shift.to(inputs.dtype)
             kwargs = dict(kwargs)
-            kwargs["inputs_embeds"] = torch.cat((prompt, inputs[:, 20:]), dim=1)
-            if not torch.equal(kwargs["inputs_embeds"][:, 20:], inputs[:, 20:]):
+            kwargs["inputs_embeds"] = torch.cat((prompt, inputs[:, n:]), dim=1)
+            if not torch.equal(kwargs["inputs_embeds"][:, n:], inputs[:, n:]):
                 raise RuntimeError("V1 modified native chat embeddings")
             if not bool(torch.isfinite(shift).all()):
                 raise RuntimeError("conditional P20 shift is nonfinite")
-            actual_delta = prompt.float() - inputs[:, :20].float()
+            actual_delta = prompt.float() - inputs[:, :n].float()
             shared_delta_error = (actual_delta - actual_delta[:, :1]).abs().max()
-            # The same shift is broadcast to all 20 positions above. In bf16,
-            # subtracting different rounded P20 bases does not recover exactly
-            # the same increment; this is a diagnostic, never a failure gate.
+            # Includes intentional W3 group differences and bf16 rounding.
             p_rms = self.p20.square().mean().sqrt().clamp_min(1e-8)
             s_rms = applied_shift.square().mean().sqrt()
             self.debug_context = {
@@ -496,7 +569,7 @@ class VisualSelectionPrefixModel(nn.Module):
             if self.training and self.first_batch_diagnostics is None:
                 self.first_batch_diagnostics = {k: float(v.float()) for k, v in self.debug_context.items()}
             self.last_injection_audit = {
-                "prefix_only": True, "positions": 20,
+                "prefix_only": True, "positions": n,
                 "max_effective_delta_spread_bf16": float(shared_delta_error),
                 "native_embeddings_unchanged": True,
             }
@@ -531,9 +604,9 @@ class VisualSelectionPrefixModel(nn.Module):
         path.mkdir(parents=True, exist_ok=True)
         config = {
             "method": self.method_name, "init_seed": self.init_seed,
-            "layers": list(self.selection_layers), "question_width": QUESTION_WIDTH,
+            "layers": list(self.selection_layers), "question_width": self.question_width,
             "block_width": BLOCK_WIDTH, "condition_width": 192,
-            "visual_tokens": [8, 10], "prefix_tokens": 20,
+            "visual_tokens": [8, 10], "prefix_tokens": self.prefix_tokens,
             "output_init_distribution": "normal", "output_init_std": OUTPUT_INIT_STD,
             "trainable_parameters": self._audit_parameters(),
         }
@@ -543,7 +616,9 @@ class VisualSelectionPrefixModel(nn.Module):
             config.update(value_variant=self.value_variant, value_pre_ln_eps=1e-6,
                           value_width=1024 if self.value_variant == "e4b" else 2560)
         if hasattr(self, "wg_variant"):
-            config.update(wg_variant=self.wg_variant, wg_config=WG_CONFIG[self.wg_variant])
+            config.update(wg_variant=self.wg_variant, wg_config=self._wg_config())
+        if self.w3_screen:
+            config.update(w3_screen=self.w3_screen, spatial_qk_width=QUESTION_WIDTH)
         if self.w3_block_width != BLOCK_WIDTH:
             config.update(w3_block_width=self.w3_block_width, block_width=self.w3_block_width,
                           condition_width=self.prefix_output.in_features, visual_prompt_layers=[17],
@@ -583,6 +658,13 @@ class VisualSelectionPrefixModel(nn.Module):
             raise ValueError("V1 checkpoint architecture mismatch")
         if int(config["init_seed"]) != self.init_seed:
             raise ValueError("V1 checkpoint seed mismatch")
+        if self.w3_screen and (
+            config.get("w3_screen") != self.w3_screen or config.get("wg_config") != self._wg_config()
+            or config.get("prefix_tokens") != self.prefix_tokens
+            or config.get("question_width") != self.question_width
+            or config.get("spatial_qk_width") != QUESTION_WIDTH
+        ):
+            raise ValueError("Inconsistent W3 screen checkpoint")
         state = torch.load(path / WEIGHTS_NAME, map_location="cpu", weights_only=True)
         parameters = {name: p for name, p in self.named_parameters() if p.requires_grad}
         if set(state) != set(parameters):

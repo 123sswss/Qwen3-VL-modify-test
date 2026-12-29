@@ -1,4 +1,4 @@
-"""Stage one loss for PathVQA V1. The model input and learned P20 stay intact."""
+"""Stage one loss for PathVQA with a learned text prefix."""
 
 import torch
 import torch.nn.functional as F
@@ -31,13 +31,14 @@ def answer_forward(model, batch, *, s4=None):
     open_mask = inputs.pop("s4_open", None)
     output = model(**inputs)
     logits = output.logits
-    if logits.shape[:2] != (labels.size(0), labels.size(1) + PREFIX_SIZE):
-        raise ValueError("Expected full V1 logits including the 20 prefix positions")
+    prefix = getattr(getattr(model, "module", model), "prefix_tokens", PREFIX_SIZE)
+    if logits.shape[:2] != (labels.size(0), labels.size(1) + prefix):
+        raise ValueError(f"Expected full V1 logits including the {prefix} prefix positions")
     labels = labels.to(logits.device)
     active = labels.ne(-100)
     rows, cols = active.nonzero(as_tuple=True)
     # Logit t-1 predicts token t. Gather only answer and stop positions before FP32 CE.
-    selected = logits[rows, cols + PREFIX_SIZE - 1]
+    selected = logits[rows, cols + prefix - 1]
     ce = F.cross_entropy(selected.float(), labels[rows, cols], reduction="none")
     # The last active label in each row is the single verified im_end.
     counts = active.sum(dim=1)

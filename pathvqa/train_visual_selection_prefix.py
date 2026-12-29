@@ -155,7 +155,8 @@ class V1Trainer(Trainer):
             rates["visual_av10"] = self.visual_av10_learning_rate
         if getattr(self.model, "ablation_mode", None):
             rates = {name: rates[name] for name in groups}
-        if self.head_learning_rates is not None or self.read_write_learning_rate != 1e-4:
+        if (self.head_learning_rates is not None or self.read_write_learning_rate != 1e-4
+                or getattr(self.model, "wg_variant", None) == "w3"):
             # Split optimizer groups only: keep model construction and RNG unchanged.
             groups = dict(groups)
             projections = list(self.model.value_blocks.parameters())
@@ -715,11 +716,21 @@ def parse_training_args(argv=None):
     parser.add_argument("--w3-native-supervision", action="store_true",
                         help="Use the original token-mean loss for the W3 control")
     heads = parser.add_mutually_exclusive_group()
+    heads.add_argument("--w3-h1-lr", type=float, choices=(1e-4, 2e-4, 3e-4, 5e-4),
+                       help="PathVQA W3 H1: shared LR for visual projections and output head")
     heads.add_argument("--read-write-learning-rate", type=float, choices=(1e-4, 3e-4), default=1e-4,
                        help="Shared base LR for value_blocks and prefix_output")
     heads.add_argument("--head-learning-rates", type=float, nargs=2, metavar=("READ", "WRITE"),
                        choices=(1e-4, 3e-4), help="Separate value_blocks and prefix_output base LRs")
     args = parser.parse_args(argv)
+    if args.w3_h1_lr is not None:
+        if (args.dataset != "pathvqa" or args.wg_variant != "w3" or not args.answer_90_10
+                or args.visual_prompt_mode != "split18" or args.visual_av10_learning_rate != 1e-4
+                or args.w3_block_width or args.single17 or args.triple17 or args.w3_read_layout
+                or args.s4 or args.token_reading or args.spatial_reading or args.w3_short_schedule
+                or (args.epochs, args.batch_size, args.gradient_accumulation) != (5, 2, 16)):
+            parser.error("--w3-h1-lr requires standard 64-wide PathVQA W3, 90/10, five epochs, batch 2x16")
+        args.read_write_learning_rate = args.w3_h1_lr
     if args.visual_prompt_mode in (*READ_EXTRA, "v18_private") and not (
         args.dataset == "pathvqa" and args.wg_variant == "w3" and args.answer_90_10
     ):
@@ -762,8 +773,9 @@ def parse_training_args(argv=None):
         parser.error("--w3-native-supervision requires W3 PathVQA split18, corrected accumulation and no --answer-90-10")
     if args.wg_variant and (args.write_head or args.cosine_qk or args.value_variant
                             or not (args.answer_90_10 or args.w3_native_supervision)
-                            or args.head_learning_rates or args.read_write_learning_rate != 3e-4):
-        parser.error("WG requires explicit supervision, original attention and shared LR 3e-4")
+                            or args.head_learning_rates
+                            or (args.w3_h1_lr is None and args.read_write_learning_rate != 3e-4)):
+        parser.error("WG requires explicit supervision, original attention and shared LR 3e-4 or W3 H1")
     if args.value_variant and (args.write_head or args.cosine_qk or not args.answer_90_10
                                or args.head_learning_rates or args.read_write_learning_rate != 3e-4):
         parser.error("E variants require stage-one 90/10, original attention and shared LR 3e-4")

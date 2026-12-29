@@ -9,6 +9,8 @@ elif [[ $# == 1 && $1 == visual6 ]]; then
   modes=(pathvqa_v18_private_seed{44,45,46} pathvqa_c_no_visual_seed{44,45,46})
 elif [[ $# == 1 && $1 == h5 ]]; then
   modes=(pathvqa_h5_128_seed44 pathvqa_h5_32_seed44)
+elif [[ $# == 1 && $1 == h1 ]]; then
+  modes=(pathvqa_h1_1e-4_seed44 pathvqa_h1_2e-4_seed44 pathvqa_h1_5e-4_seed44)
 elif [[ $# == 2 && $1 == h5_512 && $2 =~ ^w3_controls_[0-9]{8}_[0-9]{6}_[0-9]+$ ]]; then
   modes=(pathvqa_h5_512_seed44)
 elif [[ $# == 1 && $1 == layers3 ]]; then
@@ -101,9 +103,15 @@ for mode in "${modes[@]}"; do
   dataset=pathvqa
   data="${PATHVQA_DATA_ROOT:-/root/autodl-tmp/dataset/pathVQA}"
   opts=()
+  lr=3e-4
+  lr_flag=--read-write-learning-rate
   optional=0
   interrupted=0
   case "$mode" in
+    pathvqa_h1_[125]e-4_seed44)
+      rate=${mode#pathvqa_h1_}
+      lr=${rate%_seed44}
+      lr_flag=--w3-h1-lr ;;
     pathvqa_h5_128_seed44|pathvqa_h5_32_seed44|pathvqa_h5_512_seed44)
       width=${mode#pathvqa_h5_}
       opts+=(--w3-block-width "${width%_seed44}") ;;
@@ -127,8 +135,8 @@ for mode in "${modes[@]}"; do
   if [[ $optional == 1 && -f "$SUITE/SKIP_2" ]]; then skip_optional; continue; fi
   step train -m pathvqa.train_visual_selection_prefix --dataset "$dataset" \
     --model-path "$MODEL" --data-root "$data" --output-dir "$out" \
-    --experiment-name "w3_${mode}_answer90_stop10_lr3e4_5ep" \
-    "${opts[@]}" --read-write-learning-rate 3e-4 --model-seed "$seed" \
+    --experiment-name "w3_${mode}_answer90_stop10_lr${lr/-/}_5ep" \
+    "${opts[@]}" "$lr_flag" "$lr" --model-seed "$seed" \
     --epochs 5 --save-epochs 3 4 5 --wg-variant w3 --answer-90-10 \
     --batch-size 2 --gradient-accumulation 16 --correct-loss-accumulation
   if [[ $interrupted == 1 || ( $optional == 1 && -f "$SUITE/SKIP_2" ) ]]; then

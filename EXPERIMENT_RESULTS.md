@@ -7684,3 +7684,20 @@ CPU核对T2-A、T2-B、T3-A、五轮W3（WG/20261221_115122_7160/w3）的种子�
 
 ## 2026-12-28 22:15:37 w3_pathvqa_T3-B_seed44_answer90_stop10_lr3e4_3ep（用户提前停止）
 4e50430，PathVQA W3 seed44/data42，单路64维，90/10、读写3e-4，batch2修正累积16。相对T3-A，动态分支预热93步、保持至816步、线性衰减1029步，静态分支同T3-A。22:15:19 按指令写入本队列 STOP，训练日志在360/1845步记录 [D_STOP]，退出码130，最后一个日志区间loss 1.145。未完成首轮，无检查点、验证或Overall及分项成绩，排除于选参比较。/root/autodl-tmp/Qwen3-VL-modify-test/pathvqa/outputs/阶段一/WG/short_after_w3_controls_20261228_111929_564587/T3-B/{train.log,v1_diagnostics.jsonl,exit_status.txt}。
+
+## 2026-12-29 H5 单路投影宽度对照（128 → 32 → 512）
+PathVQA W3 seed44/data42，固定5/11/17、Visual18仅17层、P20写入6/8/6与系数0.5、问题宽度128、90/10、AdamW读写3e-4、batch2修正累积16、五轮线性3%预热，存3/4/5。改变三路视觉投影宽度及对应写入头输入宽度，匹配公共初始通道。以下三组均exit 0，仅epoch5无额外指令Validation raw greedy32，6259题/832图，Overall图聚类95% CI 2000次seed42。复用64维原版6f892c7（WG/20261221_115122_7160/w3）3828题61.1599%，YN 93.0240、Free 29.3874。CPU核对四组检查点层号/宽度/写入配置、训练种子、优化器、监督、评估路径、解码及按题号/图/题面/参考/类型逐题配对。以下差值为各宽度减64维，按图配对bootstrap 5000次seed42，单位pp，固定训练seed且未校正多重比较。
+
+### 01:21:21 w3_pathvqa_h5_128_seed44_answer90_stop10_lr3e4_5ep
+18dceea，3×128维，2,848,003参数，训练10094.3367s，平均loss 0.95975996，峰值23099898880 bytes。/root/autodl-tmp/Qwen3-VL-modify-test/pathvqa/outputs/阶段一/WG/w3_controls_20261228_222007_585348/pathvqa_h5_128_seed44/eval_validation_no_instruction/epoch_5/pathvqa_{summary,comparisons,predictions}.json。
+3773/6259 Overall 60.2812% [58.7335,61.6962]，YN 91.9680、Free 28.6854，how/other/what/when/where/why 10.0775/7.1429/22.4097/0/76.7726/0，开放宏19.4004。平均TTFT/加权TPOT/平均请求延迟 0.063424/0.016503/0.112995s。改对215改错270，−0.87873 [−1.67371,−0.11245]。YN 72/105 −1.05600 [−1.90963,−0.22550]，Free 143/165 −0.70198 [−1.93495,0.54965]，What 116/144 −1.09890 [−2.47410,0.27680]，Where 24/19 +1.22249 [−1.95122,4.41176]。
+
+### 04:22:21 w3_pathvqa_h5_32_seed44_answer90_stop10_lr3e4_5ep
+18dceea，3×32维，1,373,443参数，训练10091.8835s，平均loss 0.96718332，峰值23067430912 bytes。/root/autodl-tmp/Qwen3-VL-modify-test/pathvqa/outputs/阶段一/WG/w3_controls_20261228_222007_585348/pathvqa_h5_32_seed44/eval_validation_no_instruction/epoch_5/pathvqa_{summary,comparisons,predictions}.json。
+3767/6259 Overall 60.1853% [58.6976,61.5848]，YN 91.5840、Free 28.8768，how/other/what/when/where/why 7.7519/7.1429/22.8807/7.6923/75.7946/0，开放宏20.2104。平均TTFT/加权TPOT/平均请求延迟 0.062053/0.016631/0.111317s。改对201改错262，−0.97460 [−1.64830,−0.28342]。YN 62/107 −1.44000 [−2.23932,−0.62592]，Free 139/155 −0.51053 [−1.61390,0.62112]，What 116/132 −0.62794 [−1.85403,0.58641]，Where 22/21 +0.24450 [−2.92683,3.42298]。
+
+### 07:22:44 w3_pathvqa_h5_512_seed44_answer90_stop10_lr3e4_5ep
+8925bc5，3×512维，8,746,243参数，训练10065.8172s，平均loss 0.93676789，峰值23215973888 bytes。/root/autodl-tmp/Qwen3-VL-modify-test/pathvqa/outputs/阶段一/WG/w3_controls_20261229_042221_586075/pathvqa_h5_512_seed44/eval_validation_no_instruction/epoch_5/pathvqa_{summary,comparisons,predictions}.json。
+3792/6259 Overall 60.5848% [59.0664,62.0472]，YN 91.4880、Free 29.7703，how/other/what/when/where/why 9.3023/7.1429/23.5871/7.6923/77.5061/4.7619，开放宏21.6654。平均TTFT/加权TPOT/平均请求延迟 0.061605/0.016751/0.109897s。改对212改错248，−0.57517 [−1.23633,0.09477]。YN 55/103 −1.53600 [−2.31438,−0.77813]，Free 157/145 +0.38290 [−0.68230,1.44080]，What 126/124 +0.07849 [−1.12928,1.30252]，Where 27/19 +1.95599 [−1.22249,5.14706]。YN参考yes净−37，no净−11。
+
+四组按32/64/128/512排序，第五轮训练日志分段loss均值0.73543/0.71827/0.73133/0.68778，最后10个区间均值0.70303/0.69540/0.70678/0.66264。第0步offset/P20 RMS比0.005718/0.008465/0.012861/0.025316，第五轮31个诊断点均值0.3841/0.4556/0.4066/0.4532。512维末轮训练拟合改善，未观察到验证总分随宽度单调提升。配置共用学习率，初始化输出幅度随宽度变化，单seed结果不足以判定全局最优或过拟合。

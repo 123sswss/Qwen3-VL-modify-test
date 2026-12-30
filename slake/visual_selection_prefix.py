@@ -32,7 +32,10 @@ W3_SCREENS = {
     "h2_p30": (128, (9, 12, 9), 1_890_563),
     "h2_p40": (128, (12, 16, 12), 1_916_163),
     "h2_p50": (128, (15, 20, 15), 1_941_763),
+    "h3_v9": (128, (6, 8, 6), 1_855_747),
+    "h3_v36": (128, (6, 8, 6), 1_883_395),
 }
+H3_VISUAL_SIZES = {"h3_v9": (4, 5), "h3_v36": (16, 20)}
 SINGLE17_REMOVED = 2 * (128 * 129 + 1024 * 128 + 2 * 1024)
 W3_READ_LAYOUTS = {"7_15_23": (7, 15, 23), "11_11_11": (11, 11, 11), "5_5_5": (5, 5, 5)}
 SPATIAL_EXTRA = {"e": 3 * 128, "d": 3 * (2 * 128 * 32 + 32 + 32)}
@@ -215,11 +218,24 @@ class VisualSelectionPrefixModel(nn.Module):
 
     @torch.no_grad()
     def install_w3_screen(self, screen):
-        """Apply one H4 or H2 change after the common W3 initialization."""
+        """Apply one H4, H2 or H3 change after the common W3 initialization."""
         if self.method_name != "visual_selection_prefix_p20_v1_w3" or screen not in W3_SCREENS:
-            raise ValueError("Expected one H4/H2 control on plain W3")
+            raise ValueError("Expected one H4/H2/H3 control on plain W3")
         d, sizes, _ = W3_SCREENS[screen]
-        if d != QUESTION_WIDTH:
+        if screen in H3_VISUAL_SIZES:
+            # Retain the original optimizer group names and their respective
+            # initial rows. Use a separate RNG for the extra V36 rows.
+            gen = torch.Generator(device="cpu").manual_seed(self.init_seed + 3000)
+            for name, count in zip(("visual_s8", "visual_av10"), H3_VISUAL_SIZES[screen]):
+                old = getattr(self, name)
+                if count <= len(old):
+                    resized = old[:count].clone()
+                else:
+                    extra = torch.randn(count - len(old), old.size(1), generator=gen,
+                                        device="cpu", dtype=torch.float32) * 0.02
+                    resized = torch.cat((old, extra.to(old)))
+                setattr(self, name, nn.Parameter(resized))
+        elif d != QUESTION_WIDTH:
             # Keep shared random draws, correcting the default fan-in scale
             # wherever the input width changes. K, Value and writer stay intact.
             with torch.random.fork_rng(devices=[]):
@@ -411,6 +427,9 @@ class VisualSelectionPrefixModel(nn.Module):
             expected["question_context"] = d * (2568 + d)
             expected["maps"] += 3 * QUESTION_WIDTH * (d - QUESTION_WIDTH)
             expected["layer_condition"] += 3 * (d - QUESTION_WIDTH)
+            if self.w3_screen in H3_VISUAL_SIZES:
+                low, high = H3_VISUAL_SIZES[self.w3_screen]
+                expected.update(visual_s8=low * 1024, visual_av10=high * 1024)
         if self.w3_block_width != BLOCK_WIDTH:
             delta = len(LAYERS) * (self.w3_block_width - BLOCK_WIDTH) * 2560
             expected["layer_condition"] += delta
@@ -624,6 +643,9 @@ class VisualSelectionPrefixModel(nn.Module):
             config.update(wg_variant=self.wg_variant, wg_config=self._wg_config())
         if self.w3_screen:
             config.update(w3_screen=self.w3_screen, spatial_qk_width=QUESTION_WIDTH)
+        if self.w3_screen in H3_VISUAL_SIZES:
+            config.update(visual_tokens=list(H3_VISUAL_SIZES[self.w3_screen]),
+                          visual_prompt_layers=[17])
         if self.w3_block_width != BLOCK_WIDTH:
             config.update(w3_block_width=self.w3_block_width, block_width=self.w3_block_width,
                           condition_width=self.prefix_output.in_features, visual_prompt_layers=[17],
@@ -663,6 +685,11 @@ class VisualSelectionPrefixModel(nn.Module):
             raise ValueError("V1 checkpoint architecture mismatch")
         if int(config["init_seed"]) != self.init_seed:
             raise ValueError("V1 checkpoint seed mismatch")
+        if self.w3_screen in H3_VISUAL_SIZES and (
+            config.get("visual_tokens") != list(H3_VISUAL_SIZES[self.w3_screen])
+            or config.get("visual_prompt_layers") != [17]
+        ):
+            raise ValueError("Inconsistent H3 visual prompt layout")
         if self.w3_screen and (
             config.get("w3_screen") != self.w3_screen or config.get("wg_config") != self._wg_config()
             or config.get("prefix_tokens") != self.prefix_tokens

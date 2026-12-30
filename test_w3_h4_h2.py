@@ -1,4 +1,4 @@
-"""CPU contracts for the two independent W3 sensitivity sweeps."""
+"""CPU contracts for W3 question, text and visual sensitivity sweeps."""
 import json
 import os
 from pathlib import Path
@@ -16,6 +16,7 @@ from pathvqa.train_visual_selection_prefix import (
     AnswerTrainer, construct_with_v0_initialization_audit, parse_training_args,
 )
 from slake.visual_selection_prefix import CONFIG_NAME
+from slake.visual_selection_offset import _Visual18Block
 from slake.visual_selection_prefix_interface import VisualSelectionPrefixInterface
 from test_visual_selection_prefix_direct import _batch
 from test_w3_read_layouts import backbone
@@ -28,6 +29,8 @@ CASES = (
     ("h2_p30", 128, [9, 12, 9], 1890563),
     ("h2_p40", 128, [12, 16, 12], 1916163),
     ("h2_p50", 128, [15, 20, 15], 1941763),
+    ("h3_v9", 128, [6, 8, 6], 1855747),
+    ("h3_v36", 128, [6, 8, 6], 1883395),
 )
 
 
@@ -57,8 +60,12 @@ class ScreenTest(unittest.TestCase):
                 self.assertEqual(model.layer_gate.in_features, width)
                 self.assertEqual(model.query_heads[0].in_features, width)
                 self.assertEqual(model.query_heads[0].out_features, 128)
+                visual = {"h3_v9": [4, 5], "h3_v36": [16, 20]}.get(screen)
                 for name, param in model.named_parameters():
-                    if name != "p20" and (n != 20 or name.startswith((
+                    if visual:
+                        if name not in ("visual_s8", "visual_av10"):
+                            self.assertIs(param, old[name])
+                    elif name != "p20" and (n != 20 or name.startswith((
                         "key_heads.", "prefix_output.", "value_blocks.", "visual_",
                     ))):
                         self.assertIs(param, old[name])
@@ -76,6 +83,20 @@ class ScreenTest(unittest.TestCase):
                     appended = torch.cat([part[-k:] for part, k in zip(parts, (3, 4, 3))])
                     self.assertTrue(torch.equal(appended, embed[rows[-10:]]))
                 batch = _batch()
+                if visual:
+                    blocks = base.model.visual.blocks
+                    self.assertEqual([i for i, b in enumerate(blocks)
+                                      if isinstance(b, _Visual18Block)], [17])
+                    for key, length in zip(("visual_s8", "visual_av10"), visual):
+                        param = getattr(model, key)
+                        common = min(len(old[key]), length)
+                        self.assertEqual(tuple(param.shape), (length, 1024))
+                        self.assertTrue(torch.equal(param[:common], old[key][:common]))
+                    captured = []
+                    def capture(module, args, kwargs):
+                        captured.append((args[0].detach(), kwargs["cu_seqlens"].tolist(),
+                                         kwargs["position_embeddings"][0].shape[0]))
+                    handle = blocks[17].block.register_forward_pre_hook(capture, with_kwargs=True)
                 expanded, _, _ = model._expand(batch)
                 self.assertTrue(expanded["labels"][:, :n].eq(-100).all())
                 for field in ("input_ids", "attention_mask", "labels"):
@@ -87,6 +108,15 @@ class ScreenTest(unittest.TestCase):
                 for group in shift.split(sizes, dim=1):
                     self.assertTrue(torch.equal(group, group[:, :1].expand_as(group)))
                 model(**batch).loss.backward()
+                if visual:
+                    handle.remove()
+                    (tokens, cu, rotary_len), = captured
+                    length = sum(visual)
+                    self.assertEqual(cu, [0, 8 + length])
+                    self.assertEqual(rotary_len, 8 + length)
+                    self.assertTrue(torch.equal(tokens[:length], torch.cat((model.visual_s8, model.visual_av10))))
+                    for key in ("visual_s8", "visual_av10"):
+                        self.assertGreater(model.first_backward_gradients[key], 0)
                 self.assertEqual(model.last_injection_audit["positions"], n)
                 for key in ("p20", "text_projection.weight", "layer_gate.weight",
                             "query_heads.0.weight", "prefix_output.weight"):
@@ -97,11 +127,17 @@ class ScreenTest(unittest.TestCase):
                 trainer.visual_av10_learning_rate = 1e-4
                 trainer.head_learning_rates = None
                 groups = {g["group_name"]: g for g in trainer.create_optimizer().param_groups}
+                for key, rate in (("visual_s8", 3e-5), ("visual_av10", 1e-4)):
+                    self.assertEqual(groups[key]["lr"], rate)
+                    self.assertIs(groups[key]["params"][0], getattr(model, key))
                 self.assertIs(groups["p20"]["params"][0], model.p20)
                 self.assertEqual([groups[g]["lr"] for g in ("value_projection", "prefix_output")],
                                  [3e-4, 3e-4])
                 model.save_v1(folder)
                 cfg = json.loads((Path(folder) / CONFIG_NAME).read_text(encoding="utf8"))
+                self.assertEqual(cfg["visual_tokens"], visual or [8, 10])
+                if visual:
+                    self.assertEqual(cfg["visual_prompt_layers"], [17])
                 self.assertEqual(cfg["wg_config"], {"groups": sizes, "scale": 0.5})
                 fresh = backbone()
                 fresh.load_state_dict(base.state_dict())
@@ -115,6 +151,12 @@ class ScreenTest(unittest.TestCase):
                     if value.requires_grad:
                         self.assertTrue(torch.equal(value, dict(model.named_parameters())[key]))
                 torch.testing.assert_close(interface.model._prefix_shift(x), shift)
+                if visual:
+                    torch.testing.assert_close(interface.model(**batch).loss, model.eval()(**batch).loss)
+                    cfg["visual_tokens"] = [8, 10]
+                    (Path(folder) / CONFIG_NAME).write_text(json.dumps(cfg), encoding="utf8")
+                    with self.assertRaisesRegex(ValueError, "H3 visual"):
+                        model.load_v1(folder)
 
     def test_supervision_positions(self):
         for n in (10, 20, 30, 40, 50):
@@ -135,7 +177,10 @@ class ScreenTest(unittest.TestCase):
         self.check_queue("h4_h2", CASES[:4])
 
     def test_long_queue(self):
-        self.check_queue("h2_long", CASES[4:])
+        self.check_queue("h2_long", CASES[4:6])
+
+    def test_h3_queue(self):
+        self.check_queue("h3", CASES[6:])
 
     def check_queue(self, mode, cases):
         bash = "C:/Program Files/Git/bin/bash.exe" if os.name == "nt" else "bash"

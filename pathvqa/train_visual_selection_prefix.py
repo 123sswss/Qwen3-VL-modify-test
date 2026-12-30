@@ -708,7 +708,7 @@ def parse_training_args(argv=None):
     parser.add_argument("--triple17", action="store_true")
     parser.add_argument("--w3-read-layout", choices=tuple(W3_READ_LAYOUTS))
     parser.add_argument("--w3-screen", choices=tuple(W3_SCREENS),
-                        help="H4 question width or H2 grouped text prefix length")
+                        help="H4 question width, H2 text prefix length or H3 visual prompt length")
     parser.add_argument("--w3-block-width", type=int, choices=tuple(W3_WIDTH_TOTALS),
                         help="H5: change W3 read and write width per branch")
     parser.add_argument("--w3-short-schedule", choices=("A", "B"),

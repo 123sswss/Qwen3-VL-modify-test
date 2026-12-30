@@ -17,6 +17,8 @@ elif [[ $# == 1 && $1 == h2_long ]]; then
   modes=(pathvqa_h2_p40_seed44 pathvqa_h2_p50_seed44)
 elif [[ $# == 1 && $1 == h3 ]]; then
   modes=(pathvqa_h3_v9_seed44 pathvqa_h3_v36_seed44)
+elif [[ $# == 1 && $1 == p30_confirm ]]; then
+  modes=(pathvqa_h2_p30_seed45 pathvqa_h2_p30_seed46 select_p30 select_p20 select_lora_r2)
 elif [[ $# == 2 && $1 == h5_512 && $2 =~ ^w3_controls_[0-9]{8}_[0-9]{6}_[0-9]+$ ]]; then
   modes=(pathvqa_h5_512_seed44)
 elif [[ $# == 1 && $1 == layers3 ]]; then
@@ -57,6 +59,10 @@ mark() {
 }
 printf '%s\n' "${modes[@]}" > "$SUITE/order.txt"
 printf 'pid=%s\ncommit=%s\nshutdown=0\n' "$$" "$(git rev-parse HEAD)" > "$SUITE/config.txt"
+if [[ ${1:-} == p30_confirm ]]; then
+  mark checking_checkpoints
+  "$PY" -B -m diagnostics.pathvqa_p30_selection "$SUITE" preflight
+fi
 if [[ ${1:-} == cgate ]]; then
   previous="$ROOT/$2"
   printf 'after=%s\n' "$previous" >> "$SUITE/config.txt"
@@ -114,6 +120,23 @@ for mode in "${modes[@]}"; do
   optional=0
   interrupted=0
   case "$mode" in
+    select_p30|select_p20|select_lora_r2)
+      while IFS=$'\t' read -r seed backend source_dir; do
+        for epoch in 3 4; do
+          ev="$out/seed$seed/epoch_$epoch"
+          step "seed${seed}_epoch_$epoch" -m pathvqa.pathvqa_official_eval \
+            --backend "$backend" --base-model "$MODEL" --data-root "$data" \
+            --checkpoint "$source_dir/checkpoints/epoch_$epoch" --output-dir "$ev" \
+            --split validation --no-instruction --temperature 0 --max-new-tokens 32 --answer-mode raw < /dev/null
+        done
+      done < "$SUITE/$mode.tsv"
+      "$PY" -B -m diagnostics.pathvqa_p30_selection "$SUITE" "$mode"
+      printf 'stage=completed\nexit_code=0\nfinished=%s\n' "$(date -Is)" > "$out/exit_status.txt"
+      out=
+      continue ;;
+    pathvqa_h2_p30_seed4[56])
+      seed=${mode##*seed}
+      opts+=(--w3-screen h2_p30) ;;
     pathvqa_h4_*_seed44|pathvqa_h2_*_seed44|pathvqa_h3_*_seed44)
       screen=${mode#pathvqa_}
       opts+=(--w3-screen "${screen%_seed44}") ;;

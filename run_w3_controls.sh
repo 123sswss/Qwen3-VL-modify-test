@@ -13,6 +13,8 @@ elif [[ $# == 1 && $1 == h1 ]]; then
   modes=(pathvqa_h1_1e-4_seed44 pathvqa_h1_2e-4_seed44 pathvqa_h1_5e-4_seed44)
 elif [[ $# == 1 && $1 == h4_h2 ]]; then
   modes=(pathvqa_h4_64_seed44 pathvqa_h4_256_seed44 pathvqa_h2_p10_seed44 pathvqa_h2_p30_seed44)
+elif [[ $# == 1 && $1 == h2_long ]]; then
+  modes=(pathvqa_h2_p40_seed44 pathvqa_h2_p50_seed44)
 elif [[ $# == 2 && $1 == h5_512 && $2 =~ ^w3_controls_[0-9]{8}_[0-9]{6}_[0-9]+$ ]]; then
   modes=(pathvqa_h5_512_seed44)
 elif [[ $# == 1 && $1 == layers3 ]]; then

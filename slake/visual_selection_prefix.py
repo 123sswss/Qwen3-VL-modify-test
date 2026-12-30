@@ -30,6 +30,8 @@ W3_SCREENS = {
     "h4_256": (256, (6, 8, 6), 2_292_355),
     "h2_p10": (128, (3, 4, 3), 1_839_363),
     "h2_p30": (128, (9, 12, 9), 1_890_563),
+    "h2_p40": (128, (12, 16, 12), 1_916_163),
+    "h2_p50": (128, (15, 20, 15), 1_941_763),
 }
 SINGLE17_REMOVED = 2 * (128 * 129 + 1024 * 128 + 2 * 1024)
 W3_READ_LAYOUTS = {"7_15_23": (7, 15, 23), "11_11_11": (11, 11, 11), "5_5_5": (5, 5, 5)}
@@ -240,17 +242,20 @@ class VisualSelectionPrefixModel(nn.Module):
                     param[shared].copy_(old[key][shared] * scale)
                 setattr(self, name, module)
         else:
-            # Keep matching rows within each writer group. P30 draws ten
-            # additional vocabulary rows after the original twenty.
-            embed = self.get_input_embeddings().weight.detach()
-            gen = torch.Generator(device="cpu").manual_seed(self.init_seed)
-            rows = torch.randint(embed.shape[0], (30,), generator=gen)
-            extra = embed[rows[20:].to(embed.device)].to(self.p20)
-            parts = []
-            for old, n in zip(self.p20.split(WG_CONFIG["w3"]["groups"]), sizes):
-                take = max(0, n - len(old))
-                parts.append(torch.cat((old[:n], extra[:take])))
-                extra = extra[take:]
+            # Extend each group in 3/4/3 increments so the same initialized
+            # rows stay in the same branch at every length, including P30.
+            original = self.p20.split(WG_CONFIG["w3"]["groups"])
+            parts = [old[:n] for old, n in zip(original, sizes)]
+            if sum(sizes) > len(self.p20):
+                embed = self.get_input_embeddings().weight.detach()
+                gen = torch.Generator(device="cpu").manual_seed(self.init_seed)
+                rows = torch.randint(embed.shape[0], (sum(sizes),), generator=gen)
+                extra = embed[rows[len(self.p20):].to(embed.device)].to(self.p20)
+                for block in extra.split(10):
+                    parts = [torch.cat((old, new)) for old, new in
+                             zip(parts, block.split((3, 4, 3)))]
+            if tuple(map(len, parts)) != sizes:
+                raise RuntimeError("H2 prefix group length mismatch")
             self.p20 = nn.Parameter(torch.cat(parts))
         self.w3_screen = screen
         self.question_width = d

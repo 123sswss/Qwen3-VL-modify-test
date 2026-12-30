@@ -26,11 +26,14 @@ CASES = (
     ("h4_256", 256, [6, 8, 6], 2292355),
     ("h2_p10", 128, [3, 4, 3], 1839363),
     ("h2_p30", 128, [9, 12, 9], 1890563),
+    ("h2_p40", 128, [12, 16, 12], 1916163),
+    ("h2_p50", 128, [15, 20, 15], 1941763),
 )
 
 
 class ScreenTest(unittest.TestCase):
     def test_screen_and_reload(self):
+        previous = None
         for screen, width, sizes, total in CASES:
             with self.subTest(screen=screen), tempfile.TemporaryDirectory() as folder:
                 torch.manual_seed(44)
@@ -62,6 +65,16 @@ class ScreenTest(unittest.TestCase):
                 for x, y in zip(old["p20"].split([6, 8, 6]), model.p20.split(sizes)):
                     common = min(len(x), len(y))
                     self.assertTrue(torch.equal(x[:common], y[:common]))
+                if n >= 30:
+                    parts = model.p20.detach().split(sizes)
+                    if previous is not None:
+                        for before, after in zip(previous, parts):
+                            self.assertTrue(torch.equal(before, after[:len(before)]))
+                    previous = parts
+                    embed = model.get_input_embeddings().weight.detach()
+                    rows = torch.randint(len(embed), (n,), generator=torch.Generator().manual_seed(44))
+                    appended = torch.cat([part[-k:] for part, k in zip(parts, (3, 4, 3))])
+                    self.assertTrue(torch.equal(appended, embed[rows[-10:]]))
                 batch = _batch()
                 expanded, _, _ = model._expand(batch)
                 self.assertTrue(expanded["labels"][:, :n].eq(-100).all())
@@ -104,7 +117,7 @@ class ScreenTest(unittest.TestCase):
                 torch.testing.assert_close(interface.model._prefix_shift(x), shift)
 
     def test_supervision_positions(self):
-        for n in (10, 20, 30):
+        for n in (10, 20, 30, 40, 50):
             logits = torch.zeros(1, n+4, 5, requires_grad=True)
             def model(**inputs):
                 return SimpleNamespace(logits=logits)
@@ -119,17 +132,23 @@ class ScreenTest(unittest.TestCase):
             torch.testing.assert_close(logits.grad, expected)
 
     def test_queue(self):
+        self.check_queue("h4_h2", CASES[:4])
+
+    def test_long_queue(self):
+        self.check_queue("h2_long", CASES[4:])
+
+    def check_queue(self, mode, cases):
         bash = "C:/Program Files/Git/bin/bash.exe" if os.name == "nt" else "bash"
         with tempfile.TemporaryDirectory() as folder:
             shutil.copyfile(Path(__file__).with_name("run_w3_controls.sh"), Path(folder)/"queue.sh")
             cmd = ('flock() { return 0; }; git() { echo test; }; '
-                   'stub() { if [[ $1 == -m ]]; then echo "$*" >> calls; fi; }; source queue.sh h4_h2')
+                   'stub() { if [[ $1 == -m ]]; then echo "$*" >> calls; fi; }; source queue.sh ' + mode)
             proc = subprocess.run([bash, "-c", cmd], cwd=folder, capture_output=True,
                                   env=dict(os.environ, V1_PYTHON="stub"))
             self.assertEqual(proc.returncode, 0, proc.stderr)
             calls = (Path(folder)/"calls").read_text(encoding="utf8").splitlines()
-            self.assertEqual(len(calls), 8)
-            for i, (screen, *_) in enumerate(CASES):
+            self.assertEqual(len(calls), 2 * len(cases))
+            for i, (screen, *_) in enumerate(cases):
                 cmd = calls[2*i].split()[2:]
                 args, _, _, save = parse_training_args(cmd)
                 self.assertEqual((args.w3_screen, args.model_seed, save), (screen, 44, (3,4,5)))

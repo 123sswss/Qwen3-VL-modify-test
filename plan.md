@@ -1108,3 +1108,8 @@ cross6 endovis_base 2026-12-25 22:46:01 exit 0，endovis_w3 23:08 训练进度43
 2026-12-31 09:39:52 +08 p30_confirm 五组全部完成，exit 0，保持开机。第15a项完成，P20/P30 各三种子及 LoRA-r2 seed44 均选第5轮。
 
 2026-12-31 09:43 +08 用户锁定 W3 P20 + Visual18，保留90/10，P30 初筛领先及跨种子复核回落均保留。单次授权 python -m diagnostics.run_pathvqa_cocoop_pair 串行 PathVQA CoCoOp-style h354（1,866,594）→ h160（873,120），P20，seed44/data42，原始监督，Prompt/Meta-Net 0.3/3e-4，batch2 修正累积16，五轮，按第3/4/5轮无指令 Validation raw greedy32 选最高分，同分取较早轮次。异常即停，保持开机。
+
+2026-12-31 09:44:12 +08 CoCoOp h354 → h160 已启动，PID 686194，shutdown=0，提交 8b502b5 已推送并快进部署。队列目录 pathvqa/outputs/阶段一/WG/cocoop_pair_20261231_094412_686194，汇总日志 pathvqa/outputs/阶段一/WG/cocoop_pair_8b502b5.log。两项本地模拟测试及七项服务器 CPU 测试通过。h354 首批 1,866,594 参数，Prompt/Meta-Net 梯度范数 0.5050/0.8631，原始监督，数据种子42。
+
+2026-12-31 16:13:53 +08 第15b项 CoCoOp h354 → h160 seed44 两组均完成，分别为60.4090%和60.1534%，均选第5轮。队列 cocoop_pair_20261231_094412_686194 正常结束，shutdown=0。复用于第18、20项 PathVQA seed44。
+2026-12-31 17:32 +08 第19项 PathVQA，按本次授权 python -m diagnostics.run_pathvqa_cocoop_pair --extend-seeds，串行 CoCoOp h354 seed45 → 46 → LoRA-r2 seed45 → 46。复用各自 seed44 配置，原始监督，数据42，五轮修正累积，CoCoOp P20 0.3/3e-4 batch2×16，LoRA 全模型注意力 r2 alpha4 1e-4 batch1×32。只评第3/4/5轮无指令 Validation raw greedy32，按 Overall 最高选轮，同分取较早轮次。异常即停，保持开机。

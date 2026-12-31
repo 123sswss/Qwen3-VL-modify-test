@@ -1101,3 +1101,10 @@ cross6 endovis_base 2026-12-25 22:46:01 exit 0，endovis_w3 23:08 训练进度43
 2026-12-30 18:21 +08 H2 扩展两组已完成，P30 五档最高（61.4635%）。按单次授权 bash run_w3_controls.sh h3 串行 Visual9（4+5，1,855,747参数）→ Visual36（16+20，1,883,395参数）。按第15项固定原始P20（6/8/6、λ=0.5）与Visual0、Visual18比较，视觉提示仅第17层、两组峰值学习率3e-5与1e-4。共有位置沿用Visual18初值，扩展位置以独立CPU随机数生成。W3 PathVQA seed44/data42，问题摘要及Q/K 128、5/11/17、单路投影64、读写3e-4、90/10、batch2修正累积16、五轮线性预热3%、独立初始化，存3/4/5，仅末轮无指令Validation greedy32 raw。异常即停，保持开机。
 2026-12-30 18:23:37 +08 H3 Visual9 → Visual36 已启动，PID 657365，shutdown=0，目录 pathvqa/outputs/阶段一/WG/w3_controls_20261230_182337_657365，总日志 pathvqa/outputs/阶段一/WG/h3_fbbe80e.log。提交 fbbe80e 已推送，AutoDL 经校验的 Git bundle 快进同步，本地及服务器各17项 CPU 测试通过。Visual9 首批共1,855,747参数，两组为4096、5120，梯度均非零，学习率分别3e-5、1e-4，文本前缀20，读写均3e-4。
 2026-12-31 00:34 +08 H3 完成，保留 Visual18。按单次授权执行 bash run_w3_controls.sh p30_confirm。PathVQA W3 P30（9/12/9，问题摘要128，Visual18，5/11/17，投影64，λ=0.5，90/10，读写3e-4，batch2修正累积16，data42）seed45 → 46 各自从头训练五轮存3/4/5并验证末轮 → P30 seed44/45/46 第3、4轮 → P20 seed44/45/46 第3、4轮 → LoRA-r2 seed44 第3、4轮。仅无指令Validation 6259题 raw greedy32，复用对应第5轮，逐方法逐种子选3/4/5最高分，同分取较早轮次。独立结果目录，异常即停，保持开机。主表权重复用仍需第16项协议核对。
+2026-12-31 00:35:50 +08 p30_confirm 已启动，PID 668004，shutdown=0。提交13a5fb6已推送，服务器快进至同一提交。目录 pathvqa/outputs/阶段一/WG/w3_controls_20261231_003550_668004，总日志 pathvqa/outputs/阶段一/WG/p30_confirm_13a5fb6.log。两项本地模拟测试、服务器7项CPU测试和五套旧权重预检通过。P30 seed45 首批可训练参数 1,890,563，七组梯度均非零，实际进入训练。选轮结果各存于 select_p30、select_p20、select_lora_r2 下的 selection.json。
+
+2026-12-31 09:10:30 +08 p30_confirm 前四组完成，均 exit 0。P30、P20 各三个种子全部选第5轮。select_lora_r2 已开始 seed44 第3轮验证，随后第4轮，保持开机。
+
+2026-12-31 09:39:52 +08 p30_confirm 五组全部完成，exit 0，保持开机。第15a项完成，P20/P30 各三种子及 LoRA-r2 seed44 均选第5轮。
+
+2026-12-31 09:43 +08 用户锁定 W3 P20 + Visual18，保留90/10，P30 初筛领先及跨种子复核回落均保留。单次授权 python -m diagnostics.run_pathvqa_cocoop_pair 串行 PathVQA CoCoOp-style h354（1,866,594）→ h160（873,120），P20，seed44/data42，原始监督，Prompt/Meta-Net 0.3/3e-4，batch2 修正累积16，五轮，按第3/4/5轮无指令 Validation raw greedy32 选最高分，同分取较早轮次。异常即停，保持开机。

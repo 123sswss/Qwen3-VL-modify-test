@@ -719,19 +719,20 @@ def parse_training_args(argv=None):
                         help="Use the original token-mean loss for the W3 control")
     heads = parser.add_mutually_exclusive_group()
     heads.add_argument("--w3-h1-lr", type=float, choices=(1e-4, 2e-4, 3e-4, 5e-4),
-                       help="PathVQA W3 H1: shared LR for visual projections and output head")
+                       help="PathVQA or SLAKE-English W3: shared LR for visual projections and output head")
     heads.add_argument("--read-write-learning-rate", type=float, choices=(1e-4, 3e-4), default=1e-4,
                        help="Shared base LR for value_blocks and prefix_output")
     heads.add_argument("--head-learning-rates", type=float, nargs=2, metavar=("READ", "WRITE"),
                        choices=(1e-4, 3e-4), help="Separate value_blocks and prefix_output base LRs")
     args = parser.parse_args(argv)
     if args.w3_h1_lr is not None:
-        if (args.dataset != "pathvqa" or args.wg_variant != "w3" or not args.answer_90_10
+        if (not (args.dataset == "pathvqa" or (args.dataset == "slake" and args.slake_english))
+                or args.wg_variant != "w3" or not args.answer_90_10
                 or args.visual_prompt_mode != "split18" or args.visual_av10_learning_rate != 1e-4
                 or args.w3_block_width or args.single17 or args.triple17 or args.w3_read_layout
                 or args.s4 or args.token_reading or args.spatial_reading or args.w3_short_schedule
                 or (args.epochs, args.batch_size, args.gradient_accumulation) != (5, 2, 16)):
-            parser.error("--w3-h1-lr requires standard 64-wide PathVQA W3, 90/10, five epochs, batch 2x16")
+            parser.error("--w3-h1-lr requires standard PathVQA or SLAKE-English W3, 90/10, five epochs, batch 2x16")
         args.read_write_learning_rate = args.w3_h1_lr
     if args.visual_prompt_mode in (*READ_EXTRA, "v18_private") and not (
         args.dataset == "pathvqa" and args.wg_variant == "w3" and args.answer_90_10
@@ -758,10 +759,11 @@ def parse_training_args(argv=None):
         parser.error("--single17 requires PathVQA W3 or W3 A1 with 90/10")
     if args.slake_english and not (
         args.dataset == "slake" and args.wg_variant == "w3" and args.answer_90_10
-        and ((args.visual_prompt_mode == "split18" and args.token_reading == "a1")
+        and ((args.visual_prompt_mode == "split18" and args.w3_h1_lr is not None)
+             or (args.visual_prompt_mode == "split18" and args.token_reading == "a1")
              or (args.visual_prompt_mode == "c_qmap" and not args.token_reading))
     ):
-        parser.error("--slake-english requires W3 A1 or C-qmap with 90/10 supervision")
+        parser.error("--slake-english requires W3 H1, A1 or C-qmap with 90/10 supervision")
     if args.spatial_reading and (args.token_reading or args.wg_variant != "w3"
                                  or args.visual_prompt_mode != "split18" or not args.answer_90_10):
         parser.error("--spatial-reading requires W3 split18 90/10 without token reading")

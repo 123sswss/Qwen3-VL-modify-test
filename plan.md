@@ -1113,3 +1113,8 @@ cross6 endovis_base 2026-12-25 22:46:01 exit 0，endovis_w3 23:08 训练进度43
 
 2026-12-31 16:13:53 +08 第15b项 CoCoOp h354 → h160 seed44 两组均完成，分别为60.4090%和60.1534%，均选第5轮。队列 cocoop_pair_20261231_094412_686194 正常结束，shutdown=0。复用于第18、20项 PathVQA seed44。
 2026-12-31 17:32 +08 第19项 PathVQA，按本次授权 python -m diagnostics.run_pathvqa_cocoop_pair --extend-seeds，串行 CoCoOp h354 seed45 → 46 → LoRA-r2 seed45 → 46。复用各自 seed44 配置，原始监督，数据42，五轮修正累积，CoCoOp P20 0.3/3e-4 batch2×16，LoRA 全模型注意力 r2 alpha4 1e-4 batch1×32。只评第3/4/5轮无指令 Validation raw greedy32，按 Overall 最高选轮，同分取较早轮次。异常即停，保持开机。
+2026-12-31 17:33:32 +08 第19项 PathVQA 补种子队列已启动，PID 699451，shutdown=0。提交 5d8ce6f 已推送并快进部署，本地 3 项、服务器 8 项 CPU 测试及全部 16 次命令参数预检通过。目录 pathvqa/outputs/阶段一/WG/baseline_seeds_20261231_173332_699451，日志 pathvqa/outputs/阶段一/WG/baseline_seeds_5d8ce6f.log。h354 seed45 首批 1,866,594 参数，Prompt 和 Meta-Net 梯度范数 0.4403、0.8978。
+2026-12-31 19:59 +08 返修计划第16a项已定。PathVQA、SLAKE-English、GQA-10K 为三种子主表，SLAKE 仅用官方英文划分，第17项仅扫 SLAKE-English。第16b项另取 GQA 未使用图片并核验独立性，已有5000题验证集只作开发。第21项 RSVQA-LR 转为探索性补充，先跑 seed44，W3 直接用 3e-4，统一五轮、验证选轮、greedy32，核对可复用权重。遥感 seed45、46 移至末项37，有空再补。若未补齐，在回复中明确 R4 原三数据集多种子要求的完成范围。当前 PathVQA 运行队列不变。
+
+2027-01-01 13:17:24 +08 第15c项 baseline_seeds_20261231_173332_699451 四组完成，stage=completed，shutdown=0。第19项 PathVQA 三种子主对照的训练与验证选轮已齐，CoCoOp h354 45/46 均选第5轮、LoRA-r2 45/46 分别选第5/4轮。最终 Test 仍待锁定后统一评估。
+2027-01-01 13:20 +08 第17项，单次授权 python -m diagnostics.run_slake_en_w3_lr，串行 SLAKE-English W3 P20 seed44/data42，读写头同步 1e-4 → 2e-4 → 3e-4 → 5e-4。每组从头训练，英文4918题、90/10、Visual18、5/11/17、单路64、batch2修正累积16、线性预热3%、五轮存3/4/5。仅第5轮英文 Validation 1053题，英文短答模板、greedy32 raw，按正确数选率，同分优先原配置3e-4，其余同成本同分按队列顺序。异常即停，保持开机。

@@ -29,7 +29,7 @@ from pathvqa.train_dynamic_prompt import (
     _normalize_dataset_name,
 )
 from slake.cocoop_prompt_tuning import CoCoOpStylePromptTuningModel
-from slake.data_pipeline import english_train_split
+from slake.data_pipeline import SLAKEDataCollator, english_train_split
 
 
 class CoCoOpTrainer(Trainer):
@@ -225,7 +225,7 @@ def main(dataset_name: str = "pathvqa") -> int:
         collator = RSVQADataCollator(processor)
     elif args.slake_english:
         dataset = english_train_split(processor, args.data_root, args.data_seed, args.max_length)
-        collator = DynamicPromptCollator(processor, dataset_name)
+        collator = PromptTuningCollator(processor, SLAKEDataCollator)
     else:
         dataset = _build_train_dataset(dataset_name, args, processor)
         collator = (PromptTuningCollator(processor) if dataset_name == "pathvqa"

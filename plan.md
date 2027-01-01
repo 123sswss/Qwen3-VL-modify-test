@@ -1118,3 +1118,12 @@ cross6 endovis_base 2026-12-25 22:46:01 exit 0，endovis_w3 23:08 训练进度43
 
 2027-01-01 13:17:24 +08 第15c项 baseline_seeds_20261231_173332_699451 四组完成，stage=completed，shutdown=0。第19项 PathVQA 三种子主对照的训练与验证选轮已齐，CoCoOp h354 45/46 均选第5轮、LoRA-r2 45/46 分别选第5/4轮。最终 Test 仍待锁定后统一评估。
 2027-01-01 13:20 +08 第17项，单次授权 python -m diagnostics.run_slake_en_w3_lr，串行 SLAKE-English W3 P20 seed44/data42，读写头同步 1e-4 → 2e-4 → 3e-4 → 5e-4。每组从头训练，英文4918题、90/10、Visual18、5/11/17、单路64、batch2修正累积16、线性预热3%、五轮存3/4/5。仅第5轮英文 Validation 1053题，英文短答模板、greedy32 raw，按正确数选率，同分优先原配置3e-4，其余同成本同分按队列顺序。异常即停，保持开机。
+2027-01-01 13:23:12 +08 第17项 SLAKE-English W3 P20 seed44 四组已启动，PID 733119，shutdown=0，目录 pathvqa/outputs/阶段一/WG/slake_en_w3_lr_20270101_132312_733119，总日志 pathvqa/outputs/阶段一/WG/slake_en_w3_lr_b9ea26c.log。提交 b9ea26c 已推送，AutoDL 经校验的单提交 Git bundle 快进部署。本地5项、服务器6项CPU测试及四组参数预检通过，验证集1053题均有效。第一组英文训练4918题、1,864,963参数、读写均1e-4、七组梯度非零。
+
+2027-01-01 17:42:17 +08 第17项完成，slake_en_w3_lr_20270101_132312_733119，shutdown=0。按第5轮正确数选 SLAKE-English 读写头 5e-4，seed44 为843/1053。第18项复用该组权重，补第3、4轮英文短答验证后按04选轮。没有启动后续任务。
+
+2027-01-01 18:23:10 +08 第17项补充验证，单次授权串行复用上述 W3 P20 seed44 第5轮四组权重，1e-4 → 2e-4 → 3e-4 → 5e-4，仅移除英文短答指令，SLAKE-English Validation 1053题，greedy32、raw。输出 pathvqa/outputs/阶段一/WG/slake_en_w3_no_instruction_20270101_182310_742442，PID 742446，shutdown=0。
+
+2027-01-01 18:32:37 +08 第17项补充验证完成，slake_en_w3_no_instruction_20270101_182310_742442，shutdown=0。四组无指令验证首位仍为 5e-4，863/1053，原第17项英文短答选参结论保留。
+
+2027-01-01 第18项 SLAKE-English seed44，四档验证结束后统一原问题无额外短答指令。W3 P20 5e-4 补验第3、4轮，复用无指令第5轮 → LoRA-r2 全模型注意力 1e-4（1×32）→ CoCoOp P20 h354 0.3/3e-4（2×16）。两条基线均原始监督、五轮、英文4918题、data42。三者验证1053题 raw greedy32，按第3/4/5轮正确数选轮，同分取早，仅 Validation，shutdown=0。

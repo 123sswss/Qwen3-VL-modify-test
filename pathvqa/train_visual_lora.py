@@ -36,7 +36,7 @@ if str(REPO_ROOT) not in sys.path:
 
 from pathvqa.data_pipeline import PathVQADataCollator, PathVQADataset
 from RSVQA.data_pipeline import RSVQADataCollator, RSVQALRDataset
-from slake.data_pipeline import SLAKEDataset
+from slake.data_pipeline import SLAKEDataset, SLAKEDataCollator, english_train_split
 from pathvqa.throughput_benchmark import (
     ThroughputBenchmarkCallback,
     ThroughputTrainer,
@@ -73,9 +73,8 @@ MODEL_BATCH_KEYS = (
 
 class VisualLoRACollator:
     def __init__(self, processor: Any, dataset: str = "pathvqa") -> None:
-        collator_class = (
-            PathVQADataCollator if dataset == "pathvqa" else RSVQADataCollator
-        )
+        collator_class = {"pathvqa": PathVQADataCollator, "slake": SLAKEDataCollator,
+                          "rsvqa_lr": RSVQADataCollator}[dataset]
         self.base_collator = collator_class(processor)
 
     def __call__(self, features: List[Dict[str, Any]]) -> Dict[str, Any]:
@@ -156,10 +155,13 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--max-length", type=int, default=2048)
     parser.add_argument("--expected-trainable-parameters", type=int)
     parser.add_argument("--correct-loss-accumulation", action="store_true")
+    parser.add_argument("--slake-english", action="store_true")
     parser.add_argument("--throughput-benchmark", action="store_true")
     parser.add_argument("--throughput-warmup-steps", type=int, default=20)
     parser.add_argument("--throughput-timed-steps", type=int, default=100)
     args = parser.parse_args()
+    if args.slake_english and args.dataset != "slake":
+        parser.error("--slake-english requires --dataset slake")
     if args.epochs < 1:
         parser.error("--epochs must be positive")
     if args.save_epochs is not None and any(epoch < 1 or epoch > args.epochs for epoch in args.save_epochs):
@@ -481,6 +483,9 @@ def main() -> int:
             deterministic_sampling=True,
             max_length=args.max_length,
         )
+    elif args.slake_english:
+        dataset = english_train_split(processor, data_root, args.data_seed, args.max_length)
+        print(f"[SLAKE_LORA_DATA_AUDIT] split=train languages=en train_samples={len(dataset)}")
     elif args.dataset == "slake":
         dataset = SLAKEDataset(
             processor, str(data_root/"imgs"), questions_path=str(data_root/"train.json"),
@@ -659,6 +664,7 @@ def main() -> int:
         "experiment": args.experiment_name,
         "method": "lora",
         "dataset": args.dataset,
+        "languages": ("en" if args.slake_english else "all") if args.dataset == "slake" else None,
         "target_scope": target_scope,
         "rank": args.rank,
         "alpha": lora_alpha,

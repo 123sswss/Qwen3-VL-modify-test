@@ -467,6 +467,18 @@ class SLAKEStage1Dataset(Dataset):
         }
 
 
+def english_train_split(processor, root: Path, seed: int, max_length: int):
+    """Match the W3 SLAKE-English training split for the revision baselines."""
+    dataset = SLAKEDataset(
+        processor=processor, image_root=str(root / "imgs"), questions_path=str(root / "train.json"),
+        languages=("en",), splits=("train",), ce_enabled=True, seed=seed,
+        deterministic_sampling=True, max_length=max_length,
+    )
+    if len(dataset) != 4918 or any(row["language"] != "en" for row in dataset.data):
+        raise ValueError("Expected 4918 English SLAKE training examples")
+    return dataset
+
+
 class SLAKEDataCollator:
     """Collate SLAKE samples into the same batch keys as MMRLDataCollator."""
 

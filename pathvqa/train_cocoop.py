@@ -29,6 +29,7 @@ from pathvqa.train_dynamic_prompt import (
     _normalize_dataset_name,
 )
 from slake.cocoop_prompt_tuning import CoCoOpStylePromptTuningModel
+from slake.data_pipeline import english_train_split
 
 
 class CoCoOpTrainer(Trainer):
@@ -173,6 +174,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--expected-trainable-parameters", type=int, default=873120)
     parser.add_argument("--dataset", choices=("pathvqa", "slake", "electrical", "rsvqa_lr"))
     parser.add_argument("--correct-loss-accumulation", action="store_true")
+    parser.add_argument("--slake-english", action="store_true")
     args = parser.parse_args()
     if args.prompt_length < 1 or args.bottleneck_dim < 1 or args.epochs < 1:
         parser.error("Prompt length, bottleneck dimension, and epochs must be positive")
@@ -188,6 +190,8 @@ def parse_args() -> argparse.Namespace:
 def main(dataset_name: str = "pathvqa") -> int:
     args = parse_args()
     dataset_name = args.dataset or dataset_name
+    if args.slake_english and dataset_name != "slake":
+        raise ValueError("--slake-english requires SLAKE")
     if dataset_name != "rsvqa_lr":
         dataset_name = _normalize_dataset_name(dataset_name)
     display_name = "RSVQA-LR" if dataset_name == "rsvqa_lr" else _dataset_display_name(dataset_name)
@@ -219,16 +223,19 @@ def main(dataset_name: str = "pathvqa") -> int:
                                 seed=args.data_seed, max_length=args.max_length,
                                 enforce_official_counts=True)
         collator = RSVQADataCollator(processor)
+    elif args.slake_english:
+        dataset = english_train_split(processor, args.data_root, args.data_seed, args.max_length)
+        collator = DynamicPromptCollator(processor, dataset_name)
     else:
         dataset = _build_train_dataset(dataset_name, args, processor)
         collator = (PromptTuningCollator(processor) if dataset_name == "pathvqa"
                     else DynamicPromptCollator(processor, dataset_name))
     if dataset_name == "slake":
-        if dataset.languages is not None or dataset.base_types is not None:
-            raise RuntimeError("SLAKE CoCoOp requires the complete bilingual training split")
+        if dataset.languages != ({"en"} if args.slake_english else None) or dataset.base_types is not None:
+            raise RuntimeError("Unexpected SLAKE CoCoOp training filters")
         print("[SLAKE_COCOOP_DATA_AUDIT] " + json.dumps({
             "train_manifest": str(args.data_root / "train.json"),
-            "languages": "all", "base_types": "all", "train_samples": len(dataset),
+            "languages": "en" if args.slake_english else "all", "base_types": "all", "train_samples": len(dataset),
             "max_length": args.max_length, "workers": args.dataloader_workers,
         }), flush=True)
     trainable = sum(
@@ -334,7 +341,7 @@ def main(dataset_name: str = "pathvqa") -> int:
         "bf16": True,
         "train_split": "train",
         "train_manifest": str(args.data_root / "train.json") if dataset_name == "slake" else None,
-        "languages": "all" if dataset_name == "slake" else None,
+        "languages": ("en" if args.slake_english else "all") if dataset_name == "slake" else None,
         "train_samples": len(dataset),
         "saved_epochs": sorted(callback.completed_epochs),
         "loss_accumulation_protocol": "equal_microbatch_mean_trainer_normalized"

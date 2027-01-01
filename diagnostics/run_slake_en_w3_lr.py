@@ -26,11 +26,12 @@ def check_training(output, rate):
         raise ValueError(f"Unexpected SLAKE W3 training configuration: {output}")
 
 
-def read_correct(folder, checkpoint):
+def read_correct(folder, checkpoint, *, backend="visual-selection-prefix",
+                 instruction="language-aware-short-answer"):
     summary = json.loads((folder / "slake_summary.json").read_text(encoding="utf-8"))
-    expected = dict(backend="visual-selection-prefix", language="en", expected_split="validation",
+    expected = dict(backend=backend, language="en", expected_split="validation",
                     total=1053, missing_predictions=0, extra_predictions=0, partial_evaluation=False,
-                    instruction="language-aware-short-answer", max_new_tokens=32, temperature=0,
+                    instruction=instruction, max_new_tokens=32, temperature=0,
                     answer_mode="raw", metric="slake_vqa_normalized_exact_match")
     if (any(summary[k] != v for k, v in expected.items())
             or Path(summary["checkpoint"]).resolve() != checkpoint.resolve()
@@ -70,26 +71,30 @@ def sweep(suite):
     print(now(), result, flush=True)
 
 
-def main():
+def run_queue(prefix, order, task):
     import fcntl
 
     ROOT.mkdir(parents=True, exist_ok=True)
     with (ROOT / ".run.lock").open("a", encoding="utf-8") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        suite = ROOT / f"slake_en_w3_lr_{datetime.now():%Y%m%d_%H%M%S}_{os.getpid()}"
+        suite = ROOT / f"{prefix}_{datetime.now():%Y%m%d_%H%M%S}_{os.getpid()}"
         suite.mkdir()
         print(now(), suite, flush=True)
         commit = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
         (suite / "config.txt").write_text(
-            f"pid={os.getpid()}\ncommit={commit}\norder={','.join(RATES)}\nshutdown=0\n", encoding="utf-8")
+            f"pid={os.getpid()}\ncommit={commit}\norder={','.join(order)}\nshutdown=0\n", encoding="utf-8")
         status = "failed"
         try:
-            sweep(suite)
+            task(suite)
             (suite / "current").write_text("completed\n", encoding="utf-8")
             status = "completed"
         finally:
             (suite / "exit_status.txt").write_text(
                 f"stage={status}\nfinished={now()}\n", encoding="utf-8")
+
+
+def main():
+    run_queue("slake_en_w3_lr", RATES, sweep)
 
 
 if __name__ == "__main__":

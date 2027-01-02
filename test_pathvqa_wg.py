@@ -67,8 +67,10 @@ class WGTest(unittest.TestCase):
                 if mode in ("single17", "w3_single17", "fixed17"):
                     model.install_single17()
                 if mode == "fixed17":
-                    from slake.visual_selection_prefix import VisualSelectionPrefixModel
-                    parent = VisualSelectionPrefixModel(_Base().bfloat16(), init_seed=44)
+                    # Recreate the same mock backbone embeddings and adapter RNG sequence.
+                    torch.random.default_generator.manual_seed(44)
+                    parent = construct_with_v0_initialization_audit(
+                        _Base().bfloat16(), 44, Path(folder), visual_prompt_mode="split18")
                     parent.install_wg("w3")
                     parent.install_single17()
                     reference = dict(parent.named_parameters())

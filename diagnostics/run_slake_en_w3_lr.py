@@ -13,10 +13,10 @@ MODEL = Path("/root/autodl-tmp/model")
 RATES = ("1e-4", "2e-4", "3e-4", "5e-4")
 
 
-def check_training(output, rate):
+def check_training(output, rate, seed=44):
     report = json.loads((output / "train_report.json").read_text(encoding="utf-8"))
     expected = dict(dataset="SLAKE", languages="en", training_examples=4918, train_split="train",
-                    model_seed=44, data_seed=42, epochs=5, saved_epochs=[3, 4, 5],
+                    model_seed=seed, data_seed=42, epochs=5, saved_epochs=[3, 4, 5],
                     visual_prompt_mode="split18", total_trainable_parameters=1864963,
                     read_write_learning_rate=float(rate))
     groups = report["optimizer"]["group_learning_rates"]

@@ -13,9 +13,9 @@ NAMES = {"w3": W3, "r2": "slake_en_lora_full_model_attention_r2_native_5ep_seed4
          "h354": "slake_en_cocoop_style_p20_h354_native_5ep_seed44"}
 
 
-def training_command(method, output):
+def training_command(method, output, seed=44):
     common = ("--dataset", "slake", "--slake-english", "--model-path", MODEL, "--data-root", DATA,
-              "--output-dir", output, "--experiment-name", output.name, "--seed", 44, "--data-seed", 42,
+              "--output-dir", output, "--experiment-name", output.name, "--seed", seed, "--data-seed", 42,
               "--epochs", 5, "--correct-loss-accumulation")
     if method == "r2":
         return ("pathvqa.train_visual_lora", *common, "--target-scope", "full_model",
@@ -29,9 +29,9 @@ def training_command(method, output):
     raise ValueError(method)
 
 
-def check_baseline(method, output):
+def check_baseline(method, output, seed=44):
     report = json.loads((output / "train_report.json").read_text(encoding="utf-8"))
-    expected = dict(languages="en", seed=44, data_seed=42, epochs=5,
+    expected = dict(languages="en", seed=seed, data_seed=42, epochs=5,
                     loss_accumulation_protocol="equal_microbatch_mean_trainer_normalized")
     if method == "r2":
         expected.update(dataset="slake", dataset_samples=4918, rank=2, target_scope="full_model_attention",

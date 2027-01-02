@@ -1133,3 +1133,7 @@ cross6 endovis_base 2026-12-25 22:46:01 exit 0，endovis_w3 23:08 训练进度43
 2027-01-01 22:36:07 +08 第18项 SLAKE-English seed44 完成，W3/LoRA-r2/CoCoOp h354 分别选第5/5/4轮，863/869/858 题。
 
 2027-01-02 单次队列 19→24/25→22（部分），10次训练、46次验证。SLAKE-English seed45、46 各跑 W3 P20 5e-4、LoRA-r2、CoCoOp h354，沿用第18项。PathVQA 单头17、三头17/17/17 各复用44并训练45/46。C-qmap、C-gate 各复用44–46。每个旧权重复用第5轮，补第3/4轮。统一无附加指令 Validation，按正确数选第3/4/5轮，同分取早，shutdown=0。
+
+2027-01-02 10:32:39 +08 已启动 revision_day19_20270102_103239_770638，PID 770638，提交 25e7388，shutdown=0。根目录 pathvqa/outputs/阶段一/WG/，总日志 revision_day19_25e7388.log，队列内 current、各组 selection.json 和汇总 selection.json。两端11项测试通过，8组历史权重、10组新训练参数已校验，首项 SLAKE-English W3 seed45。
+
+2027-01-02 第24a项 Single17-FixedGate seed44，单次授权接在 revision_day19_20270102_103239_770638 全部成功后，shutdown=0。PathVQA W3 Single17 共享三个可学习门控 logits，保留问题 Query、三路投影及分组写入，1,565,315 参数。沿用 data42、90/10、读写3e-4、2×16、5轮，Validation 原问题 raw greedy32，第3/4/5轮择优，同分取早。

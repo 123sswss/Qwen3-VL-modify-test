@@ -753,7 +753,7 @@ def parse_training_args(argv=None):
         parser.error("Three-head layer controls require plain PathVQA W3 with 90/10")
     if args.single17 and not (
         args.dataset == "pathvqa" and args.wg_variant == "w3" and args.answer_90_10
-        and args.visual_prompt_mode == "split18" and not args.spatial_reading
+        and args.visual_prompt_mode in ("split18", "c_gate") and not args.spatial_reading
         and (not args.token_reading or args.token_reading == "a1")
     ):
         parser.error("--single17 requires PathVQA W3 or W3 A1 with 90/10")
@@ -934,11 +934,11 @@ def main() -> int:
             expected_trainable = W3_SCREENS[args.w3_screen][2]
         if args.w3_block_width is not None:
             expected_trainable = W3_WIDTH_TOTALS[args.w3_block_width]
-        if args.single17:
-            expected_trainable -= SINGLE17_REMOVED
         expected_trainable += SPATIAL_EXTRA.get(args.spatial_reading, 0)
         if args.token_reading == "a2":
             expected_trainable += 3
+    if args.single17:
+        expected_trainable -= SINGLE17_REMOVED
     if sum(counts.values()) != expected_trainable:
         raise RuntimeError("V1 parameter total changed")
     if args.dataset in {"pathvqa", *COUNTS}:

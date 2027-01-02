@@ -10,7 +10,7 @@ from torch import nn
 
 from slake.visual_selection_offset import _Visual18Block
 from slake.visual_selection_prefix import (
-    CONFIG_NAME, WEIGHTS_NAME, EXPECTED_GROUP_COUNTS, VisualSelectionPrefixModel, WG_CONFIG,
+    CONFIG_NAME, WEIGHTS_NAME, EXPECTED_GROUP_COUNTS, SINGLE17_REMOVED, VisualSelectionPrefixModel, WG_CONFIG,
 )
 
 EXPECTED_TOTALS = {"c_static": 69_632, "c_qmap": 1_815_811, "c_no_visual": 1_846_531,
@@ -173,6 +173,8 @@ class V1AblationModel(VisualSelectionPrefixModel):
     @property
     def method_name(self):
         suffix = "_w3" if hasattr(self, "wg_variant") else ""
+        if getattr(self, "single17", False):
+            suffix += "_single17"
         return "visual_selection_prefix_" + self.ablation_mode + suffix
 
     def install_wg(self, variant):
@@ -235,8 +237,12 @@ class V1AblationModel(VisualSelectionPrefixModel):
             if self.ablation_mode == "c_image_only":
                 expected.pop("question_context")
                 expected["layer_condition"] -= 384
+        total = EXPECTED_TOTALS[self.ablation_mode]
+        if getattr(self, "single17", False):
+            expected["maps"] -= SINGLE17_REMOVED
+            total -= SINGLE17_REMOVED
         counts = {k: sum(p.numel() for p in values) for k, values in groups.items()}
-        if counts != expected or sum(counts.values()) != EXPECTED_TOTALS[self.ablation_mode]:
+        if counts != expected or sum(counts.values()) != total:
             raise RuntimeError(f"Ablation parameter mismatch: {counts} expected={expected}")
         if any(p.requires_grad for p in self.base_model.parameters()):
             raise RuntimeError("Ablation backbone must be frozen")
@@ -262,12 +268,14 @@ class V1AblationModel(VisualSelectionPrefixModel):
         path = Path(output_dir)
         path.mkdir(parents=True, exist_ok=True)
         config = {"method": self.method_name, "init_seed": self.init_seed,
-                  "ablation_mode": self.ablation_mode, "layers": [5, 11, 17],
+                  "ablation_mode": self.ablation_mode, "layers": list(self.selection_layers),
                   "prefix_tokens": 20, "visual_tokens": [] if self.ablation_mode == "c_no_visual" else [8, 10],
                   "trainable_parameters": self._audit_parameters(),
                   "initialization_audit": self.initialization_audit}
         if hasattr(self, "wg_variant"):
             config.update(wg_variant=self.wg_variant, wg_config=WG_CONFIG[self.wg_variant])
+        if getattr(self, "single17", False):
+            config.update(single17=True, output_branches=3, visual_prompt_layers=[17])
         if self.ablation_mode == "v18_private":
             config.update(visual_prompt_layers=[5, 11, 17], visual_tokens_per_layer=[8, 10],
                           visual_prompt_sharing=False, extra_prompt_seed=self.init_seed + 51117)
@@ -277,7 +285,8 @@ class V1AblationModel(VisualSelectionPrefixModel):
     def load_v1(self, checkpoint_dir):
         path = Path(checkpoint_dir)
         config = json.loads((path / CONFIG_NAME).read_text(encoding="utf-8"))
-        if config["method"] != self.method_name or config["init_seed"] != self.init_seed or config["layers"] != [5, 11, 17]:
+        if (config["method"] != self.method_name or config["init_seed"] != self.init_seed
+                or config["layers"] != list(self.selection_layers)):
             raise ValueError("V1 ablation checkpoint identity mismatch")
         state = torch.load(path / WEIGHTS_NAME, map_location="cpu", weights_only=True)
         parameters = {n: p for n, p in self.named_parameters() if p.requires_grad}
@@ -324,6 +333,11 @@ class SharedLayerLogits(nn.Module):
 
 class V1GateModel(V1AblationModel):
     ablation_mode = "c_gate"
+
+    def install_single17(self):
+        if self.method_name != "visual_selection_prefix_c_gate_w3":
+            raise ValueError("Single17 with shared gate requires plain W3 C-gate")
+        self._retain_single17_reader()
 
 
 class V1ImageOnlyModel(V1AblationModel):

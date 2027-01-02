@@ -315,10 +315,13 @@ class VisualSelectionPrefixModel(nn.Module):
     def install_single17(self):
         if self.method_name not in ("visual_selection_prefix_p20_v1_w3", "visual_selection_prefix_p20_v1_w3_a1"):
             raise ValueError("Single-layer readout requires W3 or W3 A1")
+        self.method_name += "_single17"
+        self._retain_single17_reader()
+
+    def _retain_single17_reader(self):
         # Start from the identical full initialization, retaining only the L17 reader.
         self.selection_layers = (17,)
         self.single17 = True
-        self.method_name += "_single17"
         for name in ("query_heads", "key_heads", "key_norms"):
             setattr(self, name, nn.ModuleList([getattr(self, name)[2]]))
         for handle in self._first_grad_handles:

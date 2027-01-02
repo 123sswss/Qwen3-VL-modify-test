@@ -53,18 +53,30 @@ class WGTest(unittest.TestCase):
 
     def test_w3_ablations(self):
         from pathvqa.train_visual_selection_prefix import real_batch_preflight
-        for mode in ("c_qmap", "c_gate", "c_image_only", "a1", "a2", "e", "d", "single17", "w3_single17"):
+        for mode in ("c_qmap", "c_gate", "c_image_only", "a1", "a2", "e", "d", "single17", "w3_single17", "fixed17"):
             with self.subTest(mode=mode), tempfile.TemporaryDirectory() as folder:
                 torch.random.default_generator.manual_seed(44)
                 token_mode = mode in ("a1", "a2", "single17")
                 spatial = mode in ("e", "d")
+                visual = "split18" if token_mode or spatial or mode == "w3_single17" else mode
                 model = construct_with_v0_initialization_audit(
-                    _Base().bfloat16(), 44, Path(folder), visual_prompt_mode="split18" if token_mode or spatial or mode == "w3_single17" else mode)
+                    _Base().bfloat16(), 44, Path(folder), visual_prompt_mode="c_gate" if mode == "fixed17" else visual)
                 model.install_wg("w3")
                 if token_mode:
                     model.install_token_reading("a1" if mode == "single17" else mode)
-                if mode in ("single17", "w3_single17"):
+                if mode in ("single17", "w3_single17", "fixed17"):
                     model.install_single17()
+                if mode == "fixed17":
+                    from slake.visual_selection_prefix import VisualSelectionPrefixModel
+                    parent = VisualSelectionPrefixModel(_Base().bfloat16(), init_seed=44)
+                    parent.install_wg("w3")
+                    parent.install_single17()
+                    reference = dict(parent.named_parameters())
+                    for key, p in model.named_parameters():
+                        if p.requires_grad:
+                            old_key = "layer_gate.bias" if key == "layer_gate.logits" else key
+                            self.assertTrue(torch.equal(p, reference[old_key]), key)
+                    self.assertEqual(sum(model._audit_parameters().values()), 1_565_315)
                 if spatial:
                     model.install_spatial_reading(mode)
                 batch = {k: torch.cat([v, v]) for k, v in _batch().items()}
@@ -91,6 +103,12 @@ class WGTest(unittest.TestCase):
                         module+".AutoModelForImageTextToText.from_pretrained", return_value=base):
                     restored = VisualSelectionPrefixInterface(folder, "stub").model
                 self.assertEqual(restored.wg_variant, "w3")
+                if mode == "fixed17":
+                    self.assertEqual(restored.selection_layers, (17,))
+                    self.assertEqual(len(restored.query_heads), 1)
+                    self.assertEqual(len(restored.value_blocks), 3)
+                    self.assertEqual(restored.ablation_mode, "c_gate")
+                    self.assertTrue(torch.equal(restored.layer_gate.logits, model.layer_gate.logits))
                 if mode == "w3_single17":
                     self.assertTrue(restored.single17)
                     self.assertFalse(hasattr(restored, "token_reading"))

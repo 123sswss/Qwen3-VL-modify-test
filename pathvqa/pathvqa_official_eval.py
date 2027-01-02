@@ -415,6 +415,9 @@ def parse_args() -> argparse.Namespace:
 
 def main() -> int:
     args = parse_args()
+    if args.split == "validation":
+        from diagnostics.eval_barrier import wait_before_eval
+        wait_before_eval(args.output_dir)
     if args.w3_eval_scale is not None and (
         args.backend != "visual-selection-prefix" or args.split != "validation" or args.resume
     ):

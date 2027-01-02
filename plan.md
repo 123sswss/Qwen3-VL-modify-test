@@ -1137,3 +1137,9 @@ cross6 endovis_base 2026-12-25 22:46:01 exit 0，endovis_w3 23:08 训练进度43
 2027-01-02 10:32:39 +08 已启动 revision_day19_20270102_103239_770638，PID 770638，提交 25e7388，shutdown=0。根目录 pathvqa/outputs/阶段一/WG/，总日志 revision_day19_25e7388.log，队列内 current、各组 selection.json 和汇总 selection.json。两端11项测试通过，8组历史权重、10组新训练参数已校验，首项 SLAKE-English W3 seed45。
 
 2027-01-02 第24a项 Single17-FixedGate seed44，单次授权接在 revision_day19_20270102_103239_770638 全部成功后，shutdown=0。PathVQA W3 Single17 共享三个可学习门控 logits，保留问题 Query、三路投影及分组写入，1,565,315 参数。沿用 data42、90/10、读写3e-4、2×16、5轮，Validation 原问题 raw greedy32，第3/4/5轮择优，同分取早。
+
+2027-01-02 11:00:10 +08 第24a项已挂接，PID 771665，状态 waiting_for_parent，提交 776490b。目录 pathvqa/outputs/阶段一/WG/single17_fixedgate_after_revision_day19_20270102_103239_770638，旁置同名 .log。仅原队列成功且18组记录齐全后启动，shutdown=0。原队列 PID 770638 持锁，首项 W3 seed45 340/770。部署后续子进程将使用新版代码，原实验配置保持一致。本地14项、服务器CPU 16项测试通过。
+
+2027-01-02 18:39:47 +08 第19项 SLAKE-English 完成。W3、r2、h354 的 seed45 各选第4、5、5轮，seed46 均选第5轮。原队列已转入 PathVQA Single17 seed44 补验证，Single17-FixedGate 仍在等待原队列成功结束。
+
+2027-01-03 K1 单次授权，插入 revision_day19 的 Single17 seed46 选轮之后、Triple17 seed44 第3轮模型加载之前。W3 P20 SLAKE-English seed44/data42 原始 token mean，读写5e-4、2×16、五轮、原问题 Validation raw greedy32，第3/4/5轮按正确数选轮，同分取早。与第18项 W3 90/10 比较。保留原队列锁及 Single17-FixedGate 接续，shutdown=0。
